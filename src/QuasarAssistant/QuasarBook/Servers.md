@@ -4,6 +4,8 @@ This page covers standalone managed servers in Quasar: what a server is made of,
 
 The **Dedicated servers** panel lists standalone servers and clusters. Its toolbar shows how many servers match the filters out of the total. The **Game port** column shows the port players connect to. For a cluster it is the port of the deployed Steam listener, not the Gateway administration URL, and **Unknown** when Quasar can't tell. Search and sorting use the game port.
 
+The browser streams world ZIP uploads through the dashboard SDK. A hosted panel uses its direct connection when available and the Nebula tunnel otherwise. **Read World** validates the save and shows its settings and mods. Selecting **Import and select save** publishes the reviewed files to the stopped server. Closing the form discards unused staging. If you leave a reviewed import idle for 15 minutes, read the world again.
+
 ## What a managed server is
 
 A managed server is one Space Engineers 1 Dedicated Server (DS) process that Quasar launches and supervises. It has three parts:
@@ -40,6 +42,10 @@ The server editor's **Paths** section can override the DS app-data path, Magneta
 
 On the **Dashboard** or **Servers** page, click **New server** and choose **Single Magnetar** to open the **Create Server** dialog. Choose **Cluster** instead to open [guided cluster setup](ClusterSetup.md). Each choice is shown only when your role permits that action. On Windows the **Cluster** button is disabled: "Cluster setup requires Quasar running on Linux. Use Single Magnetar on Windows." Other entry points: **Import server** on the Dashboard imports an existing vanilla DS or Torch install from a folder on the Quasar machine or a ZIP on your PC (only its required config and world files transfer) (see [First setup](FirstSetup.md)), and **Clone server** in a server's menu copies an existing server.
 
+The editor uses the Quasar host's OS, logical processor count and filesystem for runtime choices, CPU affinity and save folders. If someone changes the server while its editor is open, reopen it before saving. An ordinary edit records the prior definition for undo.
+
+When cloning, **Keep Save** uses the target save selected in the editor. **Copy World** stages an independent copy from the stopped source or its latest Space Engineers backup while running. Replacing an existing target save requires confirmation. Quasar checks the requested server ID, port and selected world again before publishing the clone.
+
 Required fields:
 
 - **Server ID**: letters, numbers, underscore and hyphen only. Must be unique. Error: "Only letters, numbers, underscore, and hyphen are allowed." or "A server named '...' already exists."
@@ -72,6 +78,8 @@ Editing `server.json` by hand works too: Quasar checks every `Magnetars/<Server 
 
 ## Dashboard and server controls
 
+Fleet status refreshes every five seconds. Use **Refresh** for an immediate update. Expand **Show live data** in the list or **Live details** in a card to load players, chat and recent command results for that server.
+
 The **Dashboard** shows every server as a card (**Cards** view) or as a row in a table (**List** view). Both show the state, health message, last restart record, port, config profile and the newest error line from the logs (click it to open the console at the error).
 
 | Button | Shown when | What it does |
@@ -79,7 +87,7 @@ The **Dashboard** shows every server as a card (**Cards** view) or as a row in a
 | **Start** | Stopped, Crashed, Faulted | Sets the goal On and starts the server. Disabled while the managed runtime is still preparing or no world save is selected. |
 | **Stop** | Running | Asks "Stop server?", sets the goal Off, then stops gracefully (see below). |
 | **Restart** | Running | Graceful stop, then start. Keeps the goal On. |
-| **Kill** | Starting, Restarting | Asks "Kill starting server?", sets the goal Off and kills the process tree immediately. Use it to cancel a wrong or stuck launch. |
+| **Kill** | Starting, Restarting, Stopping | Asks "Kill server?", sets the goal Off and kills the process tree immediately. Changes since the last save are lost. Use it to cancel a wrong or stuck launch, or to end a server that doesn't finish stopping. |
 | **Show console output** | Always | Opens the log console. |
 | **Save** (expanded live data) | Agent connected | Asks the agent to save the world now. |
 
@@ -101,13 +109,19 @@ Because the goal is saved, Quasar starts every server whose goal is On when Quas
 
 ### Graceful stop and save
 
-When Quasar stops a server (Stop, Restart, health or scheduled restart) and Quasar.Agent is connected, Quasar:
+When Quasar stops a server (Stop, Restart, health or scheduled restart), Quasar:
 
 1. Sends a save command and waits up to 15 seconds for the result.
-2. Sends a stop command. The agent shuts the server down.
-3. Waits up to 30 seconds for the process to exit, then kills the whole process tree.
+2. Sends a stop command. The agent saves again and shuts the server down.
+3. Waits for the process to exit, however long the save takes.
 
-If no agent is connected, steps 1 and 2 are skipped: Quasar waits 30 seconds and kills the process without saving.
+Quasar never kills a running server on its own. Only **Kill** does that. If no agent is connected when the stop begins, the card says "Waiting for Quasar.Agent to reconnect to save and stop." and Quasar sends steps 1 and 2 as soon as the agent reconnects, so the world is still saved. If the agent reconnects again later on a new connection, it gets the request again.
+
+If the server is still running 3 minutes after the stop request, Quasar keeps waiting and sends a needs-an-admin notice (see [Monitoring](Monitoring.md#notification-preferences)): "Still running 3 minutes after Quasar asked it to stop. ..." with whether the request reached the agent. Use **Kill** if the server is stuck.
+
+A restart whose server takes longer than 30 seconds to exit shows "... Waiting for the server to save and exit." and starts the server again once the old process has exited.
+
+The startup attach retry is the one exception: a server stuck in `Starting` whose agent never attaches is still killed and launched again (see [Health checks and the watchdog](#health-checks-and-the-watchdog)).
 
 ### In-game commands from Quasar.Agent
 
@@ -120,6 +134,15 @@ On standalone servers Quasar.Agent registers these chat commands:
 | `!restart [seconds]` | Announces a countdown in chat (default 10 seconds, maximum 3600), saves and exits. Quasar keeps the goal On and starts the server again. A second `!restart` while one is pending fails with "Restart already scheduled." |
 
 Discord `start` and `stop` commands set the same goal state as the UI; see [Monitoring](Monitoring.md).
+
+On standalone servers and cluster nodes it also registers commands every player can use. They need Magnetar 2.4.3.6 or later; on an older Magnetar a command with text answers "Unknown command".
+
+| Command | Effect |
+| --- | --- |
+| `!authorize` | Directs players to run `/authorize` in the game server’s Discord. Whitelist users can do this before joining, see [Player authentication](AccessControl.md#player-authentication). |
+| UI plugins' player commands, such as `!ask <question>` of the assistant plugin | Quasar sends them to the agent when it connects, and the agent registers them a game tick later, so they appear in `!help`. The player sees the plugin's acknowledgement, such as "Asking the assistant...", and gets the answer as private messages. A command whose plugin was removed since the server started answers "This command is not available on this server." When Quasar is not connected: "Quasar is not reachable right now. Try again later." |
+
+On a cluster the node the player is on runs these commands, and the answer reaches the player on whatever node they are on by then.
 
 ### Stops and restarts requested by plugins
 
@@ -198,14 +221,16 @@ What makes a server `Unhealthy`:
 
 - The goal is On but the process is not running ("Goal state is ON but the process is not running.").
 - During startup, the agent did not attach or send its first snapshot within the inactivity timeout or the hard limit.
-- A running server's agent disconnected ("Quasar.Agent disconnected.").
-- The heartbeat is older than the heartbeat timeout.
+- A running server's agent disconnected and sent no telemetry for longer than the heartbeat timeout ("Quasar.Agent disconnected. No telemetry for N s (heartbeat timeout 20 s)."). Until then the server shows `Warning` with "Quasar.Agent disconnected; waiting for it to reconnect." The agent retries every 10 seconds (plus up to 3 seconds of jitter), so a dropped connection normally recovers in time. The same grace covers a reconnected agent that hasn't sent its first snapshot yet.
+- A connected agent's heartbeat is older than the heartbeat timeout.
 - The simulation rate over the window is below the minimum. A save in progress resets the window instead of counting as a stall.
 
 What happens then, with **Auto-restart when unhealthy** on and the goal On:
 
 - During `Starting`, Quasar kills the process, waits the retry delay and launches again ("Quasar.Agent attach timed out (1/3). Retrying in 5s."). After the last attempt the server becomes `Faulted`.
-- During `Running`, Quasar does a graceful restart with cause "Health policy". It does this at most once per 30 seconds (or per restart delay, if longer). When the agent is still connected, the restart reason is also written to the server's Magnetar `info_*.log`.
+- During `Running`, Quasar does a graceful restart with cause "Health policy", which saves first (see [Graceful stop and save](#graceful-stop-and-save)). It does this at most once per 30 seconds (or per restart delay, if longer). When the agent is connected, the restart reason is also written to the server's Magnetar `info_*.log`.
+- After 3 health-policy restarts of a server within 30 minutes, Quasar pauses them for that server instead of restarting again. The server keeps running, its health message adds "Automatic health restarts are paused until an admin restarts or stops this server.", and admins get a needs-an-admin notice. A manual **Restart**, a **Stop** or **Kill**, or **Clear Error Status** resumes them. The count and the pause reset when Quasar restarts.
+- While Quasar itself is shutting down, it starts and restarts nothing. The agents disconnect as Quasar goes down, so a server can show `Unhealthy` ("Quasar.Agent disconnected.") for a moment, but that doesn't count as a failed server. A server that exits in that time isn't restarted either; Quasar handles it on its next start according to the goal.
 
 To turn health monitoring off for the whole Quasar instance, set `Quasar:DisableServerHealthMonitoring` to `true` or `QUASAR_DISABLE_SERVER_HEALTH_MONITORING=true`. New servers then also start with both health checkboxes off.
 
@@ -356,6 +381,10 @@ Quasar launches Magnetar with `-daemon`, which detaches it from Quasar's session
 - Until an adopted server's agent sends authenticated telemetry again, Quasar doesn't restart it on its own: no attach retries, health restarts or scheduled restarts. An old agent that the current Quasar refuses (for example after the DIS-0042 security update) keeps it that way, and the health message adds "Automatic recovery is paused for this adopted process. Save in game before a manual restart." Save in game, then restart the server yourself.
 - With preserve set to `false`, Quasar stops every server gracefully (save, then stop, no kill timeout) before it exits. The Docker image sets `QUASAR_PRESERVE_SERVERS_ON_SHUTDOWN=false`.
 
+A crash of Quasar doesn't stop the servers either, whatever the preserve setting says, because Quasar has no chance to stop them. Quasar saves a server's process ID as soon as it starts the server, so after the crash it adopts the server like after a normal restart. The Quasar launcher starts a crashed Quasar worker again, and on Linux systemd (`Restart=on-failure`) also restarts the launcher if it crashes. An adopted server's console output isn't captured again until its next start, because the output pipe ended with the old Quasar process.
+
+Docker is different. If only the Quasar worker crashes, the launcher starts it again and the servers keep running. If the launcher itself (the container's main process) exits, the container stops and every server in it is killed without saving. Docker then starts the container again (`restart: unless-stopped`) and the servers start fresh from their last save.
+
 While Quasar is away, Quasar.Agent keeps the server running and retries the connection every 10 seconds (plus up to 3 seconds of jitter). If Quasar stays unreachable for 3600 seconds after the agent had connected at least once, the agent saves the world and stops the server. Change this with `Quasar:AgentOfflineShutdownSeconds` or `QUASAR_AGENT_OFFLINE_SHUTDOWN_SECONDS` (0 or negative stops the server as soon as Quasar is gone). Quasar passes the value to each server at launch, so a change applies after the server's next start.
 
 ## Profiler mode
@@ -368,7 +397,9 @@ Quasar.Agent runs a built-in profiler in each server. Its mode is chosen per ser
 - **Server stuck in Starting, then restarts**: the agent did not connect in time. Check the Server log and Magnetar info log tabs. Big modded worlds may need a larger **Agent startup hard limit**. Check that the server can reach Quasar's web port at `QUASAR_BASE_URL`.
 - **Server Faulted right after Start**: read the message on the card and match it to the table in [Launch failures](#launch-failures-that-fault-a-server).
 - **Server restarts every 8 hours**: **Maximum uptime** defaults to `08:00`. Clear it in Restart Policy to disable.
-- **Server keeps restarting with "Health policy"**: look at the health message. A low simulation rate or a stale heartbeat triggers it. Lower **Minimum average simulation rate**, or turn off **Auto-restart when unhealthy** while investigating.
+- **Server keeps restarting with "Health policy"**: look at the health message. A low simulation rate, a stale heartbeat or an agent that stayed disconnected triggers it. Lower **Minimum average simulation rate** or raise **Agent heartbeat timeout**, or turn off **Auto-restart when unhealthy** while investigating. After 3 such restarts in 30 minutes Quasar pauses them and notifies admins.
+- **"Quasar.Agent disconnected" while the process keeps running**: look in the server's Magnetar `info_*.log` or console for lines starting with `[Quasar.Agent] Connection error:` or "Quasar refused the connection", and in `quasar.log` for "Agent socket closed with transport error" or "Invalid agent JSON". A native crash of the game (for example a segfault in `Havok.dll` in the kernel log) can drop the agent before the process is gone.
+- **Server stays in Stopping**: Quasar waits for it to save and exit and never kills it on its own. If the agent is disconnected, the stop goes through when it reconnects. Use **Kill** if the server is stuck; changes since the last save are lost.
 - **Second server not reachable**: check that no server's game port equals another server's game port + 1000 or + 2000. Each server also uses those two derived ports.
 - **Mods missing after start**: the world's mod list comes from the config profile on every start. Add the mods to the profile, or use **Merge Into <profile>** in the server editor.
 - **High priority does nothing on Linux**: install `quasar-renice` (see above). If the server says the helper may be outdated, install it again and restart the server.
@@ -383,7 +414,7 @@ See [Command aliases](ConfigProfiles.md#command-aliases) for matching rules,
 collisions, limits and the required Magnetar version.
 
 ## Sources
-- `Quasar/Components/Pages/NewServerDialog.razor`
+- `Quasar.Client/Pages/NewServerDialog.razor`
 - `Docs/StateMachines/DedicatedServerLifecycle.md`
 - `Docs/StateMachines/ManagedRuntimeProvisioning.md`
 - `Docs/StateMachines/AgentConnection.md`
@@ -394,10 +425,10 @@ collisions, limits and the required Magnetar version.
 - `Magnetar.Protocol/Runtime/MagnetarPaths.cs`
 - `Quasar/Models/DedicatedServerDefinition.cs`
 - `Quasar/Models/DedicatedServerPathResolver.cs`
-- `Quasar/Models/DedicatedServerProcessPriority.cs`
+- `Quasar.Client/Fleet/DedicatedServerProcessPriority.cs`
 - `Quasar/Models/DedicatedServerRestartInfo.cs`
-- `Quasar/Models/ManagedServerRuntime.cs`
-- `Quasar/Models/CpuAffinitySpec.cs`
+- `Quasar.Client/Fleet/ManagedServerRuntime.cs`
+- `Quasar.Client/Fleet/CpuAffinitySpec.cs`
 - `Quasar/Services/DedicatedServerSupervisor.cs`
 - `Quasar/Services/DedicatedServerRuntimePreparer.cs`
 - `Quasar/Services/DedicatedServerCatalog.cs`
@@ -406,7 +437,7 @@ collisions, limits and the required Magnetar version.
 - `Quasar/Services/ManagedRuntimeOptions.cs`
 - `Quasar/Services/ManagedRuntimeWarmupService.cs`
 - `Quasar/Services/MagnetarLegacyLaunchCompatibility.cs`
-- `Quasar/Services/ServerManagementActions.cs`
+- `Quasar/Services/Plugins/QuasarFleetDashboardOperations.Editor.cs`
 - `Quasar/Services/SteamWorkshopCacheRepairer.cs`
 - `Quasar/Services/SteamWorkshopCredentialsCatalog.cs`
 - `Quasar/Services/ClusterWorkshopModStager.cs`
@@ -415,23 +446,25 @@ collisions, limits and the required Magnetar version.
 - `Quasar/Services/WebServiceOptions.cs`
 - `Quasar/Services/QuasarShutdownService.cs`
 - `Quasar/Program.cs`
-- `Quasar/Components/Pages/Home.razor`
-- `Quasar/Components/Pages/Servers.razor`
-- `Quasar/Components/Pages/ServerEditorDialog.razor`
-- `Quasar/Components/Pages/ServerDeleteDialog.razor`
-- `Quasar/Components/Pages/ServerConsoleDialog.razor`
-- `Quasar/Components/Pages/Configs.razor`
-- `Quasar/Components/Pages/Updates.razor`
-- `Quasar/Components/Pages/Analytics.razor`
-- `Quasar/Components/Pages/SteamWorkshopAccountDialog.razor`
-- `Quasar/Components/Pages/SteamWorkshopApiKeyDialog.razor`
-- `Quasar/Components/Dashboard/ServerCard.razor`
-- `Quasar/Components/Dashboard/ServerDetailPanel.razor`
+- `Quasar.Client/Pages/Home.razor`
+- `Quasar.Client/Components/FleetWorkspace.razor`
+- `Quasar.Client/Components/FleetServerEditor.razor`
+- `Quasar.Client/Pages/ServerDeleteDialog.razor`
+- `Quasar.Client/Pages/ServerConsoleDialog.razor`
+- `Quasar.Client/Configs/ConfigEditor.razor`
+- `Quasar.Client/Administration/UpdatesPage.razor`
+- `Quasar.Client/Components/AnalyticsView.razor`
+- `Quasar.Client/Configs/SteamWorkshopAccountDialog.razor`
+- `Quasar.Client/Configs/SteamWorkshopApiKeyDialog.razor`
+- `Quasar/Services/Plugins/QuasarFleetDashboardOperations.cs`
+- `Quasar.Client/Components/FleetLiveDetails.razor`
 - `Quasar.Agent/StopCommand.cs`
 - `Quasar.Agent/AgentConnection.cs`
 - `Quasar.Agent/AgentOptions.cs`
 - `Quasar.Agent/OfflineModeNetworkGuard.cs`
 - `Dockerfile`
+- `docker-compose.yml`
+- `Quasar.Bootstrap/Program.cs`
 - `install.sh`
 - `tools/quasar-renice.c`
 - `Quasar/Services/QuasarCommandAliases.cs`
@@ -439,8 +472,8 @@ collisions, limits and the required Magnetar version.
 - `Quasar/Services/ClusterOverview.cs`
 - `Quasar/Services/ClusterCommandService.cs`
 - `Quasar/Services/ClusterReconciler.cs`
-- `Quasar/Components/Shared/QuasarOperationLoader.razor`
-- `Quasar/Components/Layout/QuasarControlDialog.razor`
+- `Quasar.Client/UiPlugins/QuasarOperationLoader.razor`
+- `Quasar.Client/Layout/QuasarControlDialog.razor`
 - `Quasar.Agent/SupervisedLifecycle.cs`
 - `Shared/Updates/QuasarServiceInstallation.cs`
 - `Docs/QuasarUpdates.md`
@@ -451,4 +484,7 @@ collisions, limits and the required Magnetar version.
 - `Quasar/Services/ServerWorldImportService.cs`
 - `Quasar/Services/ServerWorldImportApi.cs`
 - `Quasar/Services/WorldSaveFiles.cs`
-- `Quasar/Components/Pages/ServerWorldImportDialog.razor`
+- `Quasar.Client/Components/WorldImportForm.razor`
+- `Quasar.Agent/PlayerCommands.cs`
+- `Quasar.Agent/AdminPlugin.cs`
+- `Docs/PlayerAuthentication.md`

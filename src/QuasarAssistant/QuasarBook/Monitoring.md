@@ -25,19 +25,19 @@ Cluster totals reuse the background Registry observations collected for Players,
 
 ### Card view and list view
 
-The **Cards** and **List** buttons switch the server view. List is the default. The choice is stored per browser (`quasar.dashboard.serverView` in local storage), and `?view=cards` or `?view=list` in the URL selects it too. List view embeds the same table as the **Servers** page, with one fixed row spacing and no density toggle. Card view shows one card per server and one per cluster.
+The **Cards** and **List** buttons switch the server view. List is the default. The choice is stored per browser (`quasar.dashboard.serverView` in local storage), and `?view=cards` or `?view=list` in the URL selects it too. List view shows one row per server or cluster. Expand a row to see its details. Card view shows one card per server and one per cluster.
+
+Both views use the theme's success color for **Start** and its error color for **Stop**, **Kill**, and **Delete**.
+
+A cluster card shows the gateway and desired state. Its overview shows Cluster Registry and World Authority status. When the goal is On, it also shows players, node capacity and crash recovery readiness. Expand **Cluster details** to see the world, configuration and runtime information. **Manage cluster** opens the full cluster page.
 
 A server card has:
 
 - The status badge: **Running** (agent connected and snapshot received), **Connecting** (process running, agent not attached yet, for example right after Quasar restarted and adopted the process), **Starting**, **Restarting**, **Stopping**, **Stopped**, **Crashed** or **Faulted**.
 - **World**, **Host**, **Connect** (click the port to copy the direct connect address) and **Profile**.
-- Status lines, each shown only when present:
-  - the last supervisor message, for example "Launch requested. Waiting for process and agent." or a fault reason
-  - the health summary, for example "Quasar.Agent heartbeat stale beyond 20s timeout."
-  - the last restart record: "Restart pending", "Last restart failed" or "Last restart recovered", with the cause (Health policy, Agent attach recovery, Scheduled, Maximum uptime, Manual, In-game, Crash recovery) and the UTC time. Hover for the reason.
-  - the latest error line, only for a **Crashed** or **Faulted** server. Click it to open the console at the error lines.
-- Live metrics: players, sim speed, process CPU, memory, PCU, mods, plugins loaded, uptime.
-- **Live details** (expand it): **Refresh**, **Save**, a **Broadcast message** box with **Send**, the players table with **Set role**, **Kick** and **Ban**, **Recent Chat** (the last 12 messages, multi-line messages keep their line breaks) and **Recent Command Results**. A **Mod download failed during world initialization.** box lists up to 5 failure lines when the DS reported Workshop download failures. A process priority warning, such as "Install /usr/local/bin/quasar-renice to use High process priority on Linux.", stays here until a priority applies; see [Servers](Servers.md#process-priority-and-cpu-affinity).
+- The health summary or latest supervisor message appears under the card header. When the process is inactive, click a reported error line to open the console at the error. Expand **Live details** for reported restart causes and outcomes.
+- Live metrics: players, sim speed, process CPU, memory, PCU, mods, plugins loaded, uptime. Hover over a yellow **Plugins** count or label to see selected plugins not reported as loaded. If only a count is available, the tooltip directs you to the server logs. Screen readers receive the same description.
+- **Live details** (expand it): **Refresh**, **Save**, a **Broadcast message** box with **Send**, the players table with a **Player actions** menu for **Set role**, **Kick** and **Ban**, **Recent Chat** (the last 12 messages, multi-line messages keep their line breaks) and **Recent Command Results**. The expanded details also list reported Workshop download failures. A process priority warning appears above the metrics until a priority applies; see [Servers](Servers.md#process-priority-and-cpu-affinity).
 - **Console** opens the log console (see [Servers](Servers.md#the-server-console)).
 - **Start**, **Stop**, **Restart** and **Kill** buttons (need `CanControlServers`). Their behavior is in [Servers](Servers.md#dashboard-and-server-controls).
 
@@ -52,8 +52,9 @@ Above the cards, a banner shows the first server that needs attention: a **Crash
 ### Other panels
 
 - **Managed Runtime** shows SteamCMD, Dedicated Server and Magnetar download progress until all are ready. See [Updates](Updates.md#managed-runtime-warmup).
-- **Simulation speed** charts the last 30 minutes for standalone servers and cluster node slots (1.00x is real time) and links to Analytics. Each cluster line is labeled with the cluster name and slot. Node replacements and restarts share the same slot history; missing samples stay missing.
-- **Recent activity** lists the last 5 events: server starts and stops, restarts with their reason, and agent command results. A server that crashed, faulted or failed to start shows its error message in red instead of "Server stopped". Cluster actions come from the saved operation log, with in-progress, completed or failed status, so they remain visible without connected agents and after a page refresh or Quasar restart. A completed start request means the desired state was saved, not that all cluster processes are ready. The chart and cluster activity respect cluster access restrictions.
+- **Simulation speed** charts the last 30 minutes for standalone servers and cluster node slots (1.00x is real time) and links to Analytics. Each cluster line is labeled with the cluster name and slot. Node replacements and restarts share the same slot history; missing samples stay missing. A Quasar restart or update leaves no hole: each server keeps the chart metrics of its last 30 minutes and sends them when it reconnects. Profiler and plugin statistics of that time are not sent again. A hole means the server's simulation did not run, the node was a hot spare, or Quasar was away for more than 30 minutes.
+- **Recent activity** lists the last 5 events: server starts and stops, restarts with their reason, and agent command results. A server that crashed, faulted or failed to start shows its error message in red instead of "Server stopped". Cluster actions come from the saved operation log, with in-progress, completed or failed status, so they remain visible without connected agents and after a page refresh or Quasar restart. A completed start request means the desired state was saved, not that all cluster processes are ready. The chart and cluster activity respect cluster access restrictions. Plugins and their AI agents read the same events with the `activity.recent` operation, optionally for one server or cluster.
+  Select a cluster activity row to see its operation type, ID, start time, last update time, and error code when available.
 - **Data Handling Consent** appears until a decision is stored. See [Diagnostics](Diagnostics.md#consent-choices).
 
 ## Analytics
@@ -61,8 +62,8 @@ Above the cards, a banner shows the first server that needs attention: a **Crash
 Analytics and fleet charts read data through Quasar browser SDK v1. Their
 `quasar.core/analytics.series.read` operation requires `CanView` by default and
 can be disabled or rebound on Security. The existing analytics URL uses that
-same rule. Local charts work without Nebula; SignalR and background collection
-keep their existing lifecycle.
+same rule. The worker collects metrics in the background. Browser charts can
+read them locally over HTTP(S) or through the active hosted SDK connection.
 
 **Analytics** (`/analytics`) charts the metrics history of the servers you select.
 
@@ -86,6 +87,12 @@ even when a metric is missing on another node. World Authority has its own named
 series. Replacements and epochs share their slot's history; missing samples are
 not replaced with zero. Profiler and plugin statistics use the same selected
 nodes. Standalone servers can be compared alongside clusters.
+Hovering a chart, on Analytics or the Dashboard, shows each series' value at that
+sample and its time in the viewer's culture and the zone selected under
+**Settings → Display**, which defaults to browser local time. Logs and stored
+timestamps keep the standard ISO 8601 form. The
+time axis is labeled `HH:MM:SS`, or with dates when its ticks are a day or more
+apart, as on 7d and 30d.
 
 Idle regular cluster nodes pause new analytics samples until they own partitions
 again. Their live-map cards and Nodes table show **Idle** instead of presenting
@@ -114,8 +121,33 @@ averages and total process memory. With clusters selected, process CPU is summed
 across the selected processes. Player, PCU, grid and entity totals are omitted
 from these chips because nodes can report shared world data; their charts keep
 the individual node readings. A **Plugin statistics** section appears when
-Magnetar plugins on the selected processes publish metrics. **Show plugin
-statistics charts** adds them, one line per instance.
+Magnetar plugins on the selected processes publish metrics, or when stored plugin
+statistics history exists. **Show plugin statistics charts** adds the live charts,
+one line per instance.
+
+### Plugin statistics history
+
+**History per label** in that section opens **Plugin statistics history**
+(`/analytics/plugin-history`). It charts one statistic of one row label over 1h,
+6h, 24h, 48h, 7d or 30d. A label is whatever the plugin names its rows by, for
+example a player's Steam ID; the **Label** list shows each label seen, newest
+first, with the time it was last seen. Pick a standalone server or a whole
+cluster: a cluster keeps one history for all of its nodes, so a player's rows
+stay together across node replacements and handovers between slots. Each chart
+point folds the stored rows by the field's own time hint (mean, max, min, sum,
+last or median), so a "max" field shows the worst value in that bucket rather
+than an average. **Y axis max** fixes the top of the value axis (the bottom
+stays at 0), so one large spike doesn't flatten the rest of the chart. Higher
+values are cut off at the top of the chart. It changes only the view, not the
+stored history; leave it empty to scale automatically.
+
+The same data is available over HTTP, with `CanView`:
+`GET /api/analytics/plugin-stats/history/sources`,
+`GET /api/analytics/plugin-stats/history/fields?source=...` and
+`GET /api/analytics/plugin-stats/history/labels?source=...&provider=...&group=...`.
+`quasar.core/analytics.series.read` charts one label with the metric key
+`plugin-history:<provider>:<group>:<field>:<label>` (each part URL-escaped) and
+the source as the server.
 
 ### Process CPU and simulation CPU
 
@@ -138,7 +170,9 @@ Quasar keeps three tiers per server:
 
 Retention defaults to 30 days. Allowed values are 30, 45, 60 and 90; any other value falls back to 30. Set it with `QUASAR_ANALYTICS_RETENTION_DAYS`, `Quasar:AnalyticsRetentionDays` or `Quasar:Analytics:RetentionDays` (checked in that order) and restart Quasar.
 
-History is stored per server in `<data dir>/Magnetars/<server>/analytics.jsonl`. Quasar writes it about every 7 minutes, on **Export** and on shutdown, and compacts it every 12 hours or when the file passes 32 MiB. It survives Quasar restarts. Old entries without simulation CPU show as gaps. Profiler and plugin statistics are kept in memory only (720 samples per server or metric) and are lost when Quasar restarts.
+History is stored per server in `<data dir>/Magnetars/<server>/analytics.jsonl`, and per cluster slot in `<data dir>/Magnetars/cluster-slot-<hash>/analytics.jsonl`. A slot keeps one history while its node is replaced or restarted. Earlier Quasar versions kept cluster history per node process (`cluster-<hash>` folders); those folders are no longer read and can be deleted. Quasar writes it about every 7 minutes, on **Export** and on shutdown, and compacts it every 12 hours or when the file passes 32 MiB. It survives Quasar restarts, so the charts show the stored history as soon as a page opens. Old entries without simulation CPU show as gaps. Profiler samples and the live plugin statistics charts are kept in memory only (720 samples per server or metric) and are lost when Quasar restarts.
+
+Plugin statistics history is stored per server in `<data dir>/Magnetars/<server>/plugin-stats/<provider>.jsonl`, and per cluster in `<data dir>/Magnetars/cluster-stats-<hash>/plugin-stats/<provider>.jsonl`. Every published row is kept for 48 hours, then folded into 1-minute rows kept for 7 days, then into 1-hour rows kept for the analytics retention days. Set the first two with `QUASAR_PLUGIN_STATS_RAW_RETENTION_HOURS` or `Quasar:Analytics:PluginStatsRawRetentionHours`, and `QUASAR_PLUGIN_STATS_MINUTE_RETENTION_DAYS` or `Quasar:Analytics:PluginStatsMinuteRetentionDays`, then restart Quasar. Quasar appends new rows once a minute and on shutdown, and compacts each file hourly. A file that passes 32 MiB is compacted at once, folding its oldest rows into the coarser steps earlier than usual until it fits, so history is dropped only as a last resort. The history is loaded again when Quasar starts.
 
 ### Profiler mode
 
@@ -154,13 +188,14 @@ Changing the mode needs `CanControlServers`. Quasar saves it in the server's `se
 
 ## Players
 
-**Players** (`/players`, heading **Known Players**) lists live and historical players Quasar has observed on standalone servers and clusters, with server, Steam ID, available client metadata, status and last seen time. Each cluster appears as one server, with one entry per player even after moving between nodes. Registry clients determine cluster presence; Quasar collects them every five seconds in the background, without an open browser. Saved history remains after players disconnect, the Gateway becomes unavailable or Quasar restarts, subject to retention and cleanup. Cluster access restrictions still apply.
+**Players** (`/players`, heading **Known Players**) lists live and historical players Quasar has observed on standalone servers and clusters, with server, Steam ID, available client metadata, status and last seen time. Each cluster appears as one server, with one entry per player even after moving between nodes. Registry clients determine cluster presence; Quasar collects them every five seconds in the background, without an open browser. Saved history remains after players disconnect, the Gateway becomes unavailable or Quasar restarts, subject to retention and cleanup. Cluster access restrictions still apply. Plugins and their AI agents read a cluster's online players with the `cluster.players` operation, since `players.list` covers standalone servers only. They moderate cluster players with `cluster.players.kick`, `cluster.players.ban`, `cluster.players.unban`, `cluster.players.kick-cooldown.clear` and `cluster.players.promotion.set`, which make the same checks as the cluster row menu below. An admin can undo a ban, unban or role change from the audit log while the Gateway still reports what the action left.
 
 - Filters: **Server**, **Type** (All, Online, Offline, Banned, Kick cooldown) and **Search players**.
 - Open the ellipsis at the end of a row for player actions. The menu still opens when the Agent or Gateway is unavailable, with disabled actions and a reason. Cluster messages distinguish a failed connection, stale status, a credential without management scope and a Gateway that does not support player actions. Viewers do not receive moderation menus.
 - The standalone row menu needs `CanControlServers`: **Set role** (None, Scripter, Moderator, SpaceMaster, Admin), **Kick** (online players only), **Clear kick cooldown** (active cooldown only), **Ban** or **Unban**. Actions need a connected Agent. Kick and ban ask for confirmation. Quasar waits up to 15 seconds for the Agent's reply and shows success, the game error, a disconnect or a timeout. A timeout does not prove the action failed; check the player's status before retrying.
 - The cluster row menu needs `ClusterManage`, access to that cluster, fresh Gateway status with management scope and support for the action: **Set role** (None, Scripter, Moderator, SpaceMaster, Admin), **Kick** (online only), **Clear kick cooldown** (active cooldown only), **Ban** or **Unban**. Saved offline players can have their role, ban or cooldown changed. Role changes, kick and ban ask for confirmation. Quasar checks permissions, cluster access and capabilities again after confirmation, then reports the Gateway operation status or error. A stale role revision fails and needs a refresh. Unconfirmed role changes remain in progress while Quasar reconciles the same request, including after a restart.
 - Cluster roles come from the World Authority and survive node movement, player reconnect and cluster restart through its saves and journal. Cooldowns come from Gateway admission, last five minutes and reset on Gateway restart. Clearing one does not unban the player or clear another player's deadline. Older Gateways keep unsupported actions disabled with an update explanation; an unavailable or older World Authority disables role changes while supported admission actions remain usable. Cluster rows show admission state and current node/partition routing when online. The Registry does not supply every standalone metadata field.
+- **Access → Linked accounts** lists Steam/Discord identity links, separately from the Players table. Old code-based links require browser authentication and do not identify players or grant access. With `CanControlServers` you can remove a link. Players can also unlink with `/unlink-accounts` in Discord; relinking requires fresh server authorization. See [Player authentication](AccessControl.md#player-authentication).
 - **Clean Server** and **Clean All** delete saved known players from accessible servers, including cluster history when cluster management is allowed. Players still online are recorded again on the next observation.
 - **Auto clear after** removes players not seen for that many days (default 30, range 1 to 3650). Click **Save** next to it (needs `CanControlServers`).
 
@@ -176,7 +211,9 @@ Quasar stores the list in `<data dir>/known-players.json` and the auto-clear set
 - Text that starts with `!` switches the box to **Command text** and suggests matching chat commands registered on that server (Quasar.Agent and Magnetar plugin commands), up to 30 at a time.
 - **Run** (or Enter) runs the command on the server as its console, with Owner rights. The players don't see the line. It and the command's replies show only in Quasar, as **Console** rows, and are not relayed to Discord. Announcements the command makes, like a restart countdown, still reach the players. Running commands needs a Magnetar release newer than 2.4.3.4; older ones answer "This Magnetar version can't run commands from Quasar. Update Magnetar."
 
-Quasar.Agent registers `!stop`, `!restart [seconds]` and `!quit` on standalone servers. They are described in [Servers](Servers.md#in-game-commands-from-quasaragent). Cluster nodes do not get them.
+Quasar.Agent registers `!stop`, `!restart [seconds]` and `!quit` on standalone servers, and `!authorize` and the UI plugins' player commands (such as `!ask`) for every player on standalone servers and cluster nodes. They are described in [Servers](Servers.md#in-game-commands-from-quasaragent). Cluster nodes do not get the first three.
+
+Plugins and their AI agents use the `chat.messages`, `chat.commands`, `chat.send` and `chat.command.run` operations for the same. On a cluster, `chat.messages` returns the global chat the Gateway keeps and `chat.send` posts to it; commands run only on standalone servers.
 
 ## Entities
 
@@ -189,9 +226,16 @@ Quasar.Agent registers `!stop`, `!restart [seconds]` and `!quit` on standalone s
 - Columns start with **Name**, then type, optional cluster node locations, viewer, details, quantity, blocks, PCU, size, owner and position. **Entity ID** is near the end, before actions. Types and details use admin-facing labels such as **Dropped item**, **Large-grid station** and **Antenna relay**, rather than internal game type names. Unknown details show a dash.
 - **Quantity** shows a dropped item's stack amount, including fractional amounts for resources. It is separate from the item name and details. Older agents' `x10` values also appear here. Updated agents send the numeric amount and use the item definition's display name when available. Other entity types show a dash for quantity. Search accepts readable labels as well as raw identifiers.
 - Deleting (row delete button, or select and delete several) needs `CanControlServers`. It asks "Permanently delete N selected entities? This cannot be undone." There is no undo; take a world backup first if unsure.
-- Cluster discovery also needs cluster query permission and access to that cluster. Cluster deletion needs cluster management permission and one verified owning node. It is disabled for shared, frozen, ambiguous or unknown ownership. Updated agents report ownership and check it again on the game thread before deleting. Older agents can still be browsed; update them before cluster deletion. If an entity moves or a node is replaced, refresh rather than picking a node manually.
+- The row's **⋮** menu, and **Act on selected** for a selection, run the in-game Entity List (Alt-F10) actions, with the same permissions as deleting:
+  - **Stop** zeroes the velocity of the entity and of every grid physically connected to it. A single row stops at once; a selection asks first.
+  - **Depower** turns off the power producers (batteries, reactors, engines) of a grid and of every grid connected to it, docked ships included, like the in-game button. **Power on** turns them back on, including any that were off before.
+  - **Remove owner** gives every block of a grid and its subgrids to nobody. It cannot be undone. Unlike the in-game "Remove inactive owner and his grids", it deletes nothing and leaves the player alone.
+  - Depower, Power on and Remove owner are for grids only; Stop works on anything but terrain. A selection is only accepted when the action fits every selected entity.
+  - A server whose agent predates these actions answers "This server's Quasar agent predates entity actions. Restart the server to load the updated agent."
+- Cluster discovery also needs cluster query permission and access to that cluster. Cluster deletion and the entity actions need cluster management permission and one verified owning node, and run on that node. They are disabled for shared, frozen, ambiguous or unknown ownership. Updated agents report ownership and check it again on the game thread before acting. Older agents can still be browsed; update them before cluster deletion. If an entity moves or a node is replaced, refresh rather than picking a node manually.
+- Plugins and their AI agents list entities with the `entities.list` and `cluster.entities.list` operations, delete one by entity ID with `entities.delete` and `cluster.entities.delete`, and run Stop, Depower, PowerOn or RemoveOwner on one with `entities.action` and `cluster.entities.action`, under the same permissions. The Assistant proposes these changes for an admin to approve unless its settings let it apply them at once, and none of them has an undo.
 
-The Entity Viewer is a separate UI plugin from QuasarHub. It adds a viewer button on the Entities page for grids and asteroid voxels and opens a fullscreen metadata-only viewer. It needs a local Space Engineers `Content` folder in the browser and ships its own Magnetar companion plugin. See [UI plugins](UiPlugins.md#companion-plugins).
+The Entity Viewer is a separate UI plugin from QuasarHub. It adds a viewer button on the Entities page for grids and asteroid voxels and opens a fullscreen metadata-only viewer. It can use a local Space Engineers `Content` folder or assets that a server administrator explicitly enables for streaming. Its browser components load on the Entities page, and its Magnetar companion supplies the scene. A hosted dashboard starts over the tunnel and switches new SDK asset reads to a confirmed direct peer when available. See [UI plugins](UiPlugins.md#companion-plugins).
 
 Unavailable entities show a disabled, crossed-out viewer eye with a fixed muted color, including when the row is hovered or selected. Its tooltip explains the reason; planets are not supported. Supported grids and asteroids keep the normal eye button. This behavior requires the updated Entity Viewer UI plugin.
 
@@ -256,6 +300,7 @@ Preferences are per account and apply to the page, the bell and browser push on 
 | **Quasar UI plugin updates** (admins only) | off |
 | **Instance crashes and failures (including automatic crash recovery)** | off |
 | **Restarts caused by health checks or agent attach failures** | off |
+| **Servers that need an admin: a stop that isn't finishing, or health restarts paused after repeated failures** | on |
 | **Low simulation speed**, **Alert below simulation speed** | off, 0.8 (above 0, at most 1) |
 | **High process CPU usage**, **Alert above CPU (%)** | off, 200 (100% is one logical CPU) |
 | **High memory usage**, **Alert above working set (MB)** | off, 8192 (1 to 1,048,576) |
@@ -264,9 +309,11 @@ Preferences are per account and apply to the page, the bell and browser push on 
 | **Metric alert cooldown (seconds)** | 300 (30 to 86,400). Minimum time between alerts for the same instance and metric. |
 | **Notify when an alerted metric recovers** | off |
 
+**Quasar UI plugin updates** includes bell, list and subscribed browser push reminders when an update to a plugin with a Magnetar companion affects an online server. Open **UI Plugins** to review the restart guidance and clear those notices for your account. Notices also clear when all affected servers are offline or all affected managed standalone servers have restarted since the update. Push is deduplicated per installed revision and subscription. See [UI plugins](UiPlugins.md#automatic-updates).
+
 Out-of-range values fail with "Check notification thresholds: ...".
 
-Metric alerts use telemetry no older than 30 seconds from running instances, including cluster nodes. Crash and health-restart alerts cover locally supervised servers only. Instance alerts are kept in memory for up to 24 hours, at most 100 per account, and are cleared when Quasar restarts or preferences are saved.
+Metric alerts use telemetry no older than 30 seconds from running instances, including cluster nodes. Crash, health-restart and needs-an-admin alerts cover locally supervised servers only. A needs-an-admin alert ("<server>: Instance needs an admin") comes once per incident, when Quasar stops acting on its own: a server is still running 3 minutes after Quasar asked it to stop, or Quasar paused its health restarts. The same message is on the server card and in `quasar.log` as "Server <name> needs an admin: ...". Instance alerts are kept in memory for up to 24 hours, at most 100 per account, and are cleared when Quasar restarts or preferences are saved.
 
 ### Browser push notifications
 
@@ -338,10 +385,14 @@ Type the prefix and a command in the command channel, for example `;;status`. Th
 
 ### Slash commands
 
-Quasar registers two guild slash commands when the bot connects:
+Quasar registers these guild slash commands when the bot connects:
 
 - `/whisper server:<unique name> user:<online player name or Steam ID> message:<text>` sends a private message to an online player. Anyone can run it, but only in a command, chat relay, admin whisper or faction channel bound to that server ("Use /whisper in a channel configured for that server's Discord bridge."). Ambiguous names fail with "Player name '<name>' is ambiguous; use the Steam ID."
 - `/faction-channel server:<unique name> faction:<tag>` (Discord Administrator only) creates an admin-only text channel for that faction in the current category, or re-secures the existing one, and saves the binding.
+- For dashboard administrator accounts, choose **Link Discord account** on the Discord page and sign in with Steam and Discord. Players authorizing game access use the private link sent by `/authorize` in Discord. See [Player authentication](AccessControl.md#player-authentication).
+- UI plugins can add chat commands. A player command, such as the assistant plugin's `/ask question:<text>`, replies privately; a linked user runs it as their player, an unlinked one without a player. An admin command, such as `/assistant question:<text>`, is available to Discord users whose verified Steam account currently has the Quasar `admin` role, and replies in the channel.
+
+UI plugins can also add Discord-specific slash commands, user and message commands under **Apps**, and interactive buttons, select menus and forms. Each plugin defines who can use its Discord-specific actions. After installing, enabling, disabling or removing a plugin, restart Quasar. The bot updates its guild command list when it connects. Existing buttons and forms from a disabled or removed plugin stop working.
 
 Use the server's unique name, not its display name. Clusters are `cluster:<name>`.
 
@@ -377,7 +428,7 @@ Everything on the Discord page is saved in `<data dir>/discord.json`. Quasar pro
 - **Logos and favicon**: light and dark logos (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and a favicon (`.ico`, `.png`), up to 10 MiB each. Uploads apply immediately; a cached favicon may need a browser refresh.
 - **Save changes** and **Reset to Quasar default**.
 
-Settings are stored in `<data dir>/branding.json` and uploads in `<data dir>/Branding/`. The light, dark or system color theme is a per-browser choice in the header, separate from this page.
+Settings are stored in `<data dir>/branding.json` and uploads in `<data dir>/Branding/`. The light, dark or system color theme is a per-browser choice in the header, separate from this page. Menus, dialogs, progress panels, log consoles and outlined fields, including the Analytics dropdowns, use the active palette.
 
 ## Common problems
 
@@ -387,7 +438,7 @@ Settings are stored in `<data dir>/branding.json` and uploads in `<data dir>/Bra
 - **Profiler charts empty after a Quasar restart**: profiler history is memory only.
 - **Discord bot shows NotConfigured**: set both **Bot token** and **Guild ID**, check **Enabled**, save.
 - **Bot online but ignores text commands**: Message Content Intent is off in the Developer Portal, the message is not in the bound **Command channel ID**, or the prefix is missing. Non-admins can only use `help`, `status` and `chat`.
-- **Slash commands missing**: the bot was not invited with `applications.commands`, or the **Guild ID** is wrong. Check `discord.log` for "Failed registering Discord slash commands."
+- **Discord commands missing**: check the bot's `applications.commands` scope and **Guild ID**. For plugin commands, check whether the plugin is loaded on **UI Plugins**. Check `discord.log` for "Failed registering Discord application commands."
 - **Whispers or faction chat never reach Discord**: the channel is not admin-only. Look for "Refused to relay private" in `discord.log`.
 - **`/faction-channel` fails**: the bot lacks Manage Channels.
 - **Push button disabled**: open the UI over HTTPS or on `localhost`, or remove an old subscription when at 16.
@@ -409,6 +460,7 @@ collisions, limits and the required Magnetar version.
 - `Quasar/Services/KnownPlayerCatalog.cs`
 - `Contracts/ClusterGateway.AdminContract/PlayerModerationContract.cs`
 - `Quasar/wwwroot/app.css`
+- `Quasar/wwwroot/quasar-ui.css`
 - `Docs/AnalyticsCpuLoad.md`
 - `Docs/StateMachines/ProfilerMode.md`
 - `Docs/StateMachines/AgentConnection.md`
@@ -417,49 +469,54 @@ collisions, limits and the required Magnetar version.
 - `README.md`
 - `Docs/QuasarArchitecture.md`
 - `Quasar/appsettings.json`
-- `Quasar/Components/Pages/Home.razor`
-- `Quasar/Components/Dashboard/ServerCard.razor`
-- `Quasar/Components/Dashboard/ServerDetailPanel.razor`
-- `Quasar/Components/Dashboard/FleetTelemetryChart.razor`
-- `Quasar/Components/Pages/Analytics.razor`
-- `Quasar/Components/Pages/Analytics.razor.css`
+- `Quasar.Client/Pages/Home.razor`
+- `Quasar.Client/Components/QuasarThemeProvider.razor`
+- `Quasar.Client/Components/FleetClusterOverview.razor`
+- `Quasar.Client/Components/FleetRuntimeDetails.razor`
+- `Quasar.Client/Components/FleetWorkspace.razor`
+- `Quasar.Client/Clusters/ClusterDeleteButton.razor`
+- `Quasar.Client/Components/FleetLiveDetails.razor`
+- `Quasar.Tests/PluginLoadTooltipTests.cs`
+- `Quasar.Client/Components/BrowserFleetChart.razor`
+- `Quasar.Client/Components/AnalyticsView.razor`
+- `Quasar.Client/Components/AnalyticsView.razor.css`
 - `Quasar/wwwroot/quasar-charts.js`
-- `Quasar/Components/Pages/Players.razor`
-- `Quasar/Components/Pages/Chat.razor`
+- `Quasar.Client/Components/PlayersView.razor`
+- `Quasar.Client/Components/ChatView.razor`
 - `Quasar/Services/TextSanitizer.cs`
-- `Quasar/Components/Pages/Entities.razor`
+- `Quasar.Client/Components/EntitiesView.razor`
 - `Quasar/Services/EntityPresentation.cs`
 - `Quasar/Services/EntityService.cs`
 - `Quasar.Agent/EntityInspector.cs`
 - `Magnetar.Protocol/Model/EntitySummary.cs`
-- `Quasar/Components/Pages/Notifications.razor`
-- `Quasar/Components/Pages/Discord.razor`
-- `Quasar/Components/Pages/DiscordConsoleDialog.razor`
-- `Quasar/Components/Pages/Appearance.razor`
+- `Quasar.Client/Administration/NotificationPage.razor`
+- `Quasar.Client/Components/DiscordView.razor`
+- `Quasar.Client/Components/DiscordConsoleDialog.razor`
+- `Quasar.Client/Administration/AppearancePage.razor`
 - `Quasar/Services/Analytics/AnalyticsMetrics.cs`
 - `Quasar/Services/Analytics/AnalyticsStoreOptions.cs`
 - `Quasar/Services/Analytics/AnalyticsSeriesService.cs`
-- `Quasar/Services/Analytics/AnalyticsViewConfig.cs`
+- `Quasar.Client/Operations/AnalyticsViewConfig.cs`
 - `Quasar/Services/Analytics/MetricsStoreService.cs`
 - `Quasar/Services/Analytics/ServerMetricsStore.cs`
 - `Quasar/Services/Analytics/ProfilerStoreService.cs`
 - `Quasar/Services/Analytics/PluginStatsStoreService.cs`
+- `Quasar/Services/Analytics/PluginStatsHistoryService.cs`
+- `Quasar.Client/Components/PluginStatsHistoryView.razor`
 - `Quasar/Services/AgentRegistry.cs`
 - `Quasar/Services/DedicatedServerSupervisor.cs`
-- `Quasar/Services/KnownPlayerCatalog.cs`
-- `Quasar/Services/ClusterPlayerService.cs`
 - `Quasar/Services/ClusterCatalog.cs`
-- `Quasar/Services/ClusterCommandService.cs`
 - `Quasar/Models/KnownPlayerRecord.cs`
-- `Quasar/Services/BrandingPresets.cs`
-- `Quasar/Services/Updates/NotificationPreferences.cs`
+- `Quasar.Client/Administration/BrandingPresets.cs`
+- `Quasar.Client/Administration/NotificationPreferences.cs`
 - `Quasar/Services/Updates/PushNotificationService.cs`
 - `Quasar/Services/HostedPanelService.cs`
 - `Quasar/Services/Updates/InstanceNotificationMonitor.cs`
 - `Quasar/Services/Discord/DiscordBotService.cs`
-- `Quasar/Services/Discord/DiscordOptions.cs`
+- `Quasar.Client/Operations/Discord/DiscordOptions.cs`
 - `Quasar/Services/Discord/DiscordOptionsCatalog.cs`
 - `Quasar/Services/Discord/DiscordCommandRouter.cs`
+- `Quasar/Services/Discord/DiscordPluginInteractions.cs`
 - `Quasar/Services/Discord/DiscordCommandDispatcher.cs`
 - `Quasar/Services/Discord/DiscordChatRelayService.cs`
 - `Quasar/Services/Discord/DiscordSimSpeedAlertService.cs`
@@ -468,6 +525,7 @@ collisions, limits and the required Magnetar version.
 - `Quasar/Services/Discord/DiscordAnalyticsExportService.cs`
 - `Quasar/Services/QuasarLoggingConfigurator.cs`
 - `Quasar.Agent/GameBridge.cs`
+- `Quasar.Agent/MetricsBacklog.cs`
 - `Quasar.Agent/ConsoleCommandRunner.cs`
 - `Quasar.Agent/StopCommand.cs`
 - `Magnetar.Protocol/Runtime/MagnetarPaths.cs`
@@ -475,16 +533,23 @@ collisions, limits and the required Magnetar version.
 - `Docs/Announcements.md`
 - `Quasar/Services/Updates/AnnouncementService.cs`
 - `Quasar/Services/Updates/UpdateNotice.cs`
-- `Quasar/Components/Shared/NotificationCard.razor`
-- `Quasar/Components/Layout/MainLayout.razor`
+- `Quasar.Client/Administration/DashboardNotificationCard.razor`
+- `Quasar/Components/Layout/WasmPageLayout.razor`
 - `Quasar.Tests/AnnouncementTests.cs`
-- `Quasar/Components/Shared/NotificationBell.razor`
+- `Quasar.Client/Administration/DashboardNotificationBell.razor`
 - `Quasar.Tests/AnnouncementBrowserReceiptTests.cs`
 - `Quasar/Services/QuasarCommandAliases.cs`
 - `Quasar.Agent/CommandAliasConfiguration.cs`
-- `Quasar/Components/Dashboard/ClusterHealthOverview.razor`
-- `Quasar/Components/Dashboard/ClusterResourceUsage.razor`
+- `Quasar.Client/Clusters/ClusterHealthOverview.razor`
+- `Quasar.Client/Clusters/ClusterResourceUsage.razor`
 - `Quasar/Services/ClusterFleetService.cs`
 - `Quasar/Services/ClusterOverview.cs`
 - `Docs/QuasarBrowserSdk.md`
 - `Quasar/Services/Plugins/QuasarCoreOperations.cs`
+- `Quasar/Services/Plugins/QuasarClusterControlOperations.cs`
+- `Quasar/Services/Players/QuasarPlayerLinks.cs`
+- `Quasar/Services/Players/QuasarChatCommands.cs`
+- `Quasar.Client/Components/PlayerLinksView.razor`
+- `Quasar.Client/Components/AccessView.razor`
+- `Docs/PlayerAuthentication.md`
+- `Quasar/Services/Players/PrivatePlayerAuthorization.cs`

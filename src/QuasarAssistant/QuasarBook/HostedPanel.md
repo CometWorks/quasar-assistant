@@ -13,6 +13,12 @@ attempts remain resumable and may prompt again; completion stops automatic promp
 Cancellation preserves private identity and does not cancel a paid subscription.
 Existing saved choices remain compatible. Explicit reopening is always available.
 
+Hosted SDK operations such as Viewer asset reads and backup downloads can start
+through the tunnel while Quasar establishes a direct browser connection.
+Subsequent operations use the direct peer when available. A running transfer
+stays on its original connection. If a write loses its connection, check its
+outcome before retrying. Local and self-hosted access use the same browser dashboard over HTTP(S).
+
 ## Availability and price
 
 The hosted service is still being integrated. Stripe billing is implemented in Nebula, but checkout stays disabled until the operator's onboarding and acceptance are done. Until then only Nebula's configured platform super admins can enroll, for free. Other accounts stay pending until a verified payment activates them. Free hosting does not grant any role in Quasar.
@@ -28,7 +34,10 @@ You need admin permission in Quasar. On a fresh install that is normally the tru
 3. Choose **Use hosted panel**, then **Next**. (**Self-deploy** closes the dialog and opens the **Security** page. **Cancel** closes the dialog.)
 4. Enter the **Public panel name**: 3 to 63 lowercase letters and digits, in groups separated by single dashes. Names that Nebula uses for its own pages, such as `account`, `api`, `login` or `billing`, are refused. The dialog previews the public address.
 5. Choose **Start hosted enrollment**. Quasar stores its private installation identity, registers the name with Nebula and opens the Nebula account page in a new tab. If the browser blocks the tab, use **Continue enrollment with Steam**. Sign in with Steam on Nebula, confirm this installation and activate hosting.
-6. The dialog follows four stages: **Create enrollment**, **Confirm Steam account and hosting activation**, **Connect secure tunnel** and **Verify Quasar dashboard**. Once the tunnel and the local Quasar both report healthy, it shows **Open Quasar dashboard**, **Done** and **Manage Nebula hosting and billing**.
+6. The dialog follows four stages: **Create enrollment**, **Confirm Steam account and hosting activation**, **Connect secure tunnel** and **Verify Quasar dashboard**. Once the tunnel and the local Quasar both report healthy, it moves on to the direct connection step.
+7. **Speed up your panel with a direct connection** asks for a **Direct connection UDP port** (default 3479, range 1024 to 65535; pick one your game servers don't use). Allow inbound UDP on it: `sudo ufw allow 3479/udp` or a Windows Defender Firewall inbound rule, plus the cloud provider's firewall or security group, or a port forward on a home router. Choose **Save and test**: Nebula sends one datagram to that port from the internet. The dialog then says the port is reachable, that Nebula could not reach it, or that the machine appears at a private address and can't be checked. **Test again** repeats the check, **Continue** finishes, **Skip for now** leaves direct connections off. The ready screen then shows **Open Quasar dashboard**, **Done**, **Manage Nebula hosting and billing**, the direct connection status and **Configure direct connection port**.
+
+Hosted panels set up before this step existed open the dialog once at the direct connection step for an admin. Answering or skipping it stops the prompt.
 
 **Cancel** while connecting stops hosted setup and the connector. It keeps the private identity and does not cancel a subscription. Start again with the same name to resume. The Nebula link expires after 15 minutes ("Enrollment link expired. Choose hosted setup again."); start hosted enrollment again. Nebula reports a name that is already taken before activation; pick another one. An enrolled installation can't switch to a different name: "This installation is already enrolled. Use its existing public name to reconnect."
 
@@ -42,6 +51,9 @@ After that, sign in at the public address with Steam. Your roles from `rbac.json
 - Each check reports two things to Nebula and to `HostedPanel/connector-health.json`: whether the tunnel is registered, and whether the local `/api/ready` answers. The panel counts as ready only when both are true in a report younger than 35 seconds. Enrollment alone does not mean it is reachable.
 - Quasar also asks Nebula every 10 seconds for the enrollment state, and picks up the connector credential once hosting is active.
 - If Nebula is down, or hosting expires or is suspended, only the public address stops working. Local access and the servers' goal state don't change.
+- Confirmed inactive access, including a confirmed refund, clears the connector credential and readiness. Quasar retains the enrollment and private installation proof so later paid activation can reconnect without relinking. A completed setup stays completed. Fresh tunnel/worker health is required after reactivation.
+- Bootstrap stops its own connector when Nebula's authenticated heartbeat returns 401/403 and requires a successful heartbeat before starting it again. A late heartbeat cannot rewrite enrollment. The normal check cadence is 10 seconds, not an instant push: the worker allows 15 seconds per Nebula request; Bootstrap allows 3 seconds per local probe and 8 seconds for a heartbeat, plus connector shutdown time. Provider processing, networking and scheduling can add delay.
+- Hosted RTC sessions also check installation authority, normally once per second. Their independent 120-second monotonic lease cannot survive failed entitlement renewal indefinitely; the existing forwarding bound is 130 seconds from the last successful renewal request starting under normal scheduling. See `Docs/HostedPanel.md` for the detailed bounds.
 
 Status texts in the dialog:
 
@@ -53,7 +65,16 @@ Status texts in the dialog:
 | "Tunnel connected; local Quasar is restarting" | The tunnel is up, `/api/ready` does not answer. |
 | "Hosted dashboard ready" | Both are healthy. |
 | "Hosting service unavailable; local Quasar continues working" | Quasar can't reach Nebula. |
+| "Hosted access inactive; local Quasar remains available. Manage hosting on the Nebula account page." | Nebula denied hosting access. Local Quasar remains available; the enrollment can reactivate after later verified payment. |
 | "Installation disconnected. Restart hosted setup to relink your panel." | Nebula no longer knows this installation, for example after a disconnect or a recovery on another machine. Quasar has cleared its connector credential. |
+
+## Dashboard startup and transfers
+
+The browser downloads the dashboard runtime once per installed version. The loading bar shows download progress while the dashboard starts. Hosted connections use the HTTPS tunnel immediately and try an authenticated STUN-only WebRTC connection in the background. The connection indicator shows when the direct path is ready. New SDK requests and transfers then use that path. An upload or download already in progress keeps its original path. If it fails, check its result before retrying. Local and self-hosted sessions use the same browser UI over HTTP(S).
+
+The indicator in the top bar reads **Using tunnel** (HTTPS through Nebula), **Tunnel · connecting directly…** or **Connected directly**. If it stays on **Using tunnel**, the direct connection port is usually closed: run **Test again** in the direct connection step and check the firewall, security group or port forward. A failed direct attempt retries after 30 seconds, doubling up to five minutes. Browsers on networks that block outbound UDP, or with WebRTC restricted (for example Brave's "Disable non-proxied UDP"), always use the tunnel. Large Entity Viewer scenes load much faster when connected directly.
+
+Nebula applies its aggregate 20 Mbit/s tunnel limit to bulk data in both directions. Direct transfers bypass this limit. UI operations that change worker or game state still wait for a response from Quasar. The initial page and sign-in use the panel URL.
 
 ## Security of hosted requests
 
@@ -86,6 +107,7 @@ Disconnecting an installation on the Nebula account page does not cancel renewal
 | `frpc.toml` | Generated connector configuration, including secrets. |
 | `trusted-roots.pem` | Exported trusted root certificates. |
 | `connector-health.json`, `connector-process.json` | Last health report and the running connector's PID record. |
+| `direct-port.json` | Chosen direct connection UDP port, or that the step was skipped, and the last reachability check with the public address Nebula saw. |
 | `frp-0.71.1/` | The verified `frpc` binary and its license. |
 
 On Linux the folder is owner-only. On Windows only the account running Quasar, SYSTEM and Administrators have access. Treat backups of it as secrets. A copy restores the same identity, so run only one restored copy per enrollment.
@@ -96,9 +118,8 @@ The detailed operator guide, including the acceptance checks for push delivery, 
 
 ## Sources
 
-- `Quasar/Components/Pages/PostInstallSetup.razor`
-- `Quasar/Components/Shared/AccessSetupPrompt.razor`
-
+- `Quasar.Client/Administration/SetupPage.razor`
+- `Quasar.Client/Administration/DashboardSetupPrompt.razor`
 - `Docs/HostedPanel.md`
 - `Shared/Hosting/HostedPanelState.cs`
 - `Quasar/Services/HostedPanelService.cs`
@@ -112,9 +133,12 @@ The detailed operator guide, including the acceptance checks for push delivery, 
 - `Quasar/Services/Auth/TrustedNetworkEvaluator.cs`
 - `Quasar/Services/Auth/RbacConfigCatalog.cs`
 - `Quasar/Services/Auth/SteamProfileClient.cs`
-- `Quasar/Components/Shared/AccessSetupDialog.razor`
-- `Quasar/Components/Layout/MainLayout.razor`
-- `Quasar/Components/Pages/Security.razor`
+- `Quasar.Client/Administration/DashboardSetupDialog.razor`
+- `Quasar/Services/Plugins/QuasarDirectPortService.cs`
+- `Quasar/wwwroot/_quasar/sdk/v1/client.js`
+- `Docs/QuasarWebRtc.md`
+- `Quasar/Components/Layout/WasmPageLayout.razor`
+- `Quasar.Client/Administration/SecurityPage.razor`
 - `Shared/Networking/QuasarControlAddress.cs`
 - `Quasar.Host/HostConnection.cs`
 - `Quasar.Agent/WebServiceLocator.cs`

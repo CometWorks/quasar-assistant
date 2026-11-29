@@ -12,10 +12,64 @@ A UI plugin can:
 - add routable pages
 - add navigation links
 - render components in the extension points Quasar provides
+- add Discord slash commands, context-menu commands, buttons, select menus and modals through Quasar's [Discord bot](Monitoring.md#discord-integration)
 - ship static files (JavaScript, CSS, images), served under `/_quasar/plugins/{plugin id}/`
 - ship one or more companion Magnetar plugins that Quasar deploys into managed servers
 
+Starting in Quasar 1.7.0, Razor pages and extension panels run in the browser.
+An installed plugin that still supplies worker-only Razor UI appears under load
+errors on **UI Plugins**. Upgrade the plugin to a version that declares a
+`browserAssembly`, then restart Quasar. Its worker operations and game companions
+can run independently of its UI.
+
 UI plugins are loaded once per worker start. Install, update, enable, disable and remove all change files on disk only, and take effect after a Quasar restart.
+
+Browser plugins can opt in to Quasar's native dialog and toast hosts through the
+worker's `Quasar.Ui.Abstractions.dll`. The plugin browser project references that
+DLL (QuasarHub passes `QuasarUiAbstractionsAssembly`), injects
+`IQuasarDialogService` or `IQuasarToastService`, and gets focus-managed native
+dialogs, accessible toasts, and the active palette without a MudBlazor or
+`Quasar.Client` reference. The same assembly provides the `QuasarInlineNotice`
+component; add `@using Quasar.Ui.Components` for the component and
+`@using Quasar.Ui` for `QuasarSeverity`, then use it for inline page notices in
+core pages or plugin pages. `AdditionalAttributes` forwards `id`, `data-*`, and
+extra `aria-*`; `Class`, `Style`, `role`, and `aria-atomic` stay component-owned.
+`Role` overrides the severity default; use `Role="status"` for a static warning
+that should not interrupt. The component renders its live region before the
+content, so a dynamically inserted notice can be announced.
+
+`Modal = false` gives a modeless dialog that leaves
+the page interactive and shows a keyboard-operable drag handle by default;
+`Resizable = false` removes its standard bottom-right resize grip.
+A cancellation token supplied to `Show`/`ShowAsync` is observed for the dialog's
+lifetime: canceling it before the dialog opens returns a canceled result, and
+canceling it while the dialog is open closes it with a canceled result.
+Per-call `Class`/`Style`, the documented
+`--quasar-dialog-*`, `--quasar-toast-*` and `--quasar-notice-accent` tokens, and
+the public `.quasar-dialog`/`.quasar-toast`/`.quasar-notice` classes cover
+plugin-specific styling. Plugins that do not use the shared hosts keep the
+native HTML/CSS path and need no new reference.
+
+A native modal makes the page behind it inert. MudBlazor selects, menus,
+autocomplete lists, tooltips and date pickers render their popovers at shell
+level, so they cannot appear above a native modal. Keep those Mud controls in a
+modeless dialog or a legacy Mud dialog until Quasar provides a dialog-local
+popover provider. Native controls work inside either dialog mode.
+
+For simple confirmations, `IQuasarDialogService.ShowMessageBoxAsync` uses the
+same native host and returns `bool?`: `true` for Yes, `false` for No, and
+`null` for Cancel, the header close button, or dismissal. The header close
+button is always shown. Line breaks in the message are preserved. A cancellation
+closes the dialog only while it is still open; a button pressed before the
+cancellation wins. A call made before a host is mounted is queued and completes
+when a host renders and closes it; if no host ever mounts, the task stays pending
+until the token is canceled, which completes it with `null`.
+
+A modeless panel with `CloseOnNavigation = false` stays open while the admin
+moves between pages. A plugin can feed it live data from its worker half through
+the browser operation SDK, so a performance or status panel keeps updating on
+the Logs page and elsewhere. The dialog belongs to the shell, not to the page
+that opened it.
 
 ## Browser operation SDK
 
@@ -24,8 +78,8 @@ handles authentication, requests, streaming limits and cancellation. Plugins
 retain their feature rules, such as asset consent and ownership. Entity Viewer
 uses the SDK for scenes, asset setup/downloads and recording history.
 
-**Security**, **Plugin endpoint authorization**, lists plugin and adopted core
-operations. Administrators can disable an operation or change its required
+On **UI Plugins**, expand **Plugin endpoint authorization** to list plugin and adopted core
+operations. This section is collapsed by default. Administrators can disable an operation or change its required
 policies. Missing or invalid rules deny access. The same rule applies to adopted
 legacy URLs. See [Access control](AccessControl.md#plugin-endpoint-authorization).
 
@@ -34,9 +88,8 @@ update the viewer adapter, assets and companion together.
 
 A plugin can require `browserSdkVersion: 1`. Quasar rejects unsupported versions
 before loading its assembly. An update error in a viewer means Quasar and the
-plugin need matching versions. Old plugins without this declaration keep their
-existing interfaces and routes. The SDK currently uses HTTP; WebRTC is separate
-work. Developers can use [the SDK guide](https://github.com/CometWorks/quasar/blob/main/Docs/QuasarBrowserSdk.md).
+plugin need matching versions. Browser UI plugins provide a separate browser assembly. The SDK uses HTTP(S)
+locally and the tunnel or a confirmed direct WebRTC peer on hosted panels. Developers can use [the SDK guide](https://github.com/CometWorks/quasar/blob/main/Docs/QuasarBrowserSdk.md).
 
 ## The UI Plugins page
 
@@ -46,11 +99,13 @@ The page has:
 
 - Header chips: **Dynamic plugins enabled** or **Safe boot active**, and the .NET SDK state (**.NET 10 SDK global**, **.NET 10 SDK managed** or **.NET SDK on demand**).
 - **Restart Quasar**: beside **Refresh Hub** in the QuasarHub Catalog header. It stays grayed out until an installed, removed, enabled or disabled plugin, or a safe-boot marker change, needs a worker restart. A hub update being available alone does not enable it. It also needs a verified native restart capability for this Quasar process (1.4.1 and later) or the legacy Bootstrap launcher, and remains disabled during plugin operations or SDK installation. Pending changes survive leaving the page and clear when the worker restarts.
+- The enabled **Restart Quasar** button gently pulses to draw attention to pending plugin changes, including a newly installed plugin. Browsers set to reduced motion show a steady highlight instead. The cue stops while the button is disabled or a restart is in progress.
 - Counters for **Loaded** plugins, **Load Errors**, **Extensions** and **Nav Items**.
 - **Safe Boot**: create or clear the safe boot marker file.
 - **QuasarHub Catalog**: browse, install, update, enable, disable and remove plugins, and the automatic update checkbox.
 - **Load Errors**: one entry per plugin that failed to load at startup.
 - **Loaded Plugins**: name, id, version, entry assembly, static assets and stylesheets of each loaded plugin. The paths menu shows the package folder, the shadow cache folder and file details. **Disable** turns a plugin off for the next restart.
+- **Plugin endpoint authorization**: collapsed by default. Edit operation rules, shared policy role grants and the roles of plugins' AI agents here.
 - **Plugin Nav Items**, **Extension Contributions** and **Razor Assemblies**: what each loaded plugin contributes.
 
 ## QuasarHub
@@ -60,6 +115,13 @@ QuasarHub is https://github.com/CometWorks/quasar-hub. Quasar downloads the `mai
 Quasar refreshes QuasarHub when the worker starts and every 15 minutes, and when you click **Refresh Hub**. The catalog is cached in `{Quasar install directory}/Caches/ui-plugin-hub-catalog.json`. If a refresh fails, Quasar keeps the cached catalog, shows **Refresh failed** and the error text.
 
 Recommended entries sort near the top and show a **Recommended** badge. Hidden entries sort last.
+
+Catalog descriptions wrap across the full column instead of being cut off. Use
+**Show full description** for the longer text, plugin GUID, repository link and
+full pinned commit hash. That button is available for every catalog entry. Rows
+keep status, author and version compact to leave room for the description. The
+dialog wraps text to its width and collapses the source XML's indentation and
+line breaks into spaces.
 
 ### Status column
 
@@ -86,7 +148,7 @@ continues working while Quasar is offline.
 2. Click **Install** (or **Update**, or **Reinstall** when the installed commit already matches).
 3. If no .NET 10 SDK is available, answer the SDK prompt (see [.NET 10 SDK](#net-10-sdk)).
 4. Wait for "{name} installed. Restart Quasar to load it."
-5. Click **Restart Quasar**. A native service install hands the restart to its updater service; a legacy install hands it to Bootstrap. The browser shows restart progress and reloads the page when `/api/health` answers again. Running game servers stay online.
+5. Click **Restart Quasar**. A native service install hands the restart to its updater service; a legacy install hands it to Bootstrap. The browser shows restart progress in the current dashboard theme and reloads the page when `/api/health` answers again. Running game servers stay online.
 
 What the install does:
 
@@ -124,9 +186,11 @@ With the policy on, each 15-minute hub check updates a plugin when all of these 
 - the hub entry's `QuasarVersion` is empty, an exact version equal to the running Quasar, or a `>=` minimum the running Quasar meets (other forms need a manual update)
 - safe boot is off
 
-After a successful automatic update, Quasar restarts itself the same way as **Restart Quasar**. If capability becomes unavailable, the restart stays pending until verification succeeds again. Running game servers stay online. Failed builds keep the old package and are logged as "Scheduled Quasar UI plugin {name} install or update failed."
+After a successful automatic update, Quasar restarts itself the same way as **Restart Quasar**. If capability becomes unavailable, the restart stays pending until verification succeeds again. If a Quasar application update is pending, automatic plugin restarts wait so they cannot activate it silently. An admin can confirm the combined update and restart from either restart control. Running game servers stay online. Failed builds keep the old package and are logged as "Scheduled Quasar UI plugin {name} install or update failed."
 
 To get a notice instead, enable **Quasar UI plugin updates** on the **Notifications** page. That notice lists installed plugins whose hub commit changed. See [Monitoring](Monitoring.md).
+
+That preference also enables bell, list and subscribed browser push reminders when a successful update to a plugin with a Magnetar companion affects an online server. Open **UI Plugins** to see the restart guidance and clear those reminders for your account. A reminder also clears when all affected servers are offline or all affected managed standalone servers have restarted since the update. Restart Quasar to load the update, then restart affected standalone servers. Clusters use companions pinned in their deployment. First installs, failed updates, UI-only plugins and same-revision reinstalls do not create new reminders. Quasar remembers which revisions you reviewed across restarts. Browser push is sent once per installed revision per subscription.
 
 ## .NET 10 SDK
 
@@ -184,7 +248,8 @@ UI plugins get live data from their companions through `IQuasarCompanionChannel`
 
 - `GetConnectedServers()` lists connected servers with a `ServerId`, the current `AgentId` and a display name. For standalone servers the `ServerId` is the server's unique name, which stays the same across restarts; for cluster nodes it identifies one node incarnation. Cluster entries also include an explicit `ClusterId`, configured `ClusterDisplayName` and stable `ClusterSlot`. Entity Viewer uses these fields to show one server per cluster, combine retained node histories and apply recording settings to current and future nodes. Node commands still use exact agent IDs. Install matching Quasar and Entity Viewer versions for this grouping.
 - `SendAsync(serverId, companionPluginId, operation, request, ...)` sends a JSON request to the companion and returns its JSON response. Pass a `ServerId` from `GetConnectedServers()` or a live `AgentId`. Standalone servers also accept their server key or unique name. Unknown, disconnected or ambiguous ids fail; Quasar never picks a different server.
-- On the server, the agent hands the request to the loaded Magnetar plugin whose `IQuasarCompanionRequestHandler.PluginId` matches. Requests time out after 30 seconds.
+- On the server, the agent hands the request to the loaded Magnetar plugin whose `IQuasarCompanionRequestHandler.PluginId` matches. Requests time out after 30 seconds. The agent runs up to 4 companion requests at once, beside its other commands, so a slow companion doesn't delay saves or stops. A handler that throws, including its own timeout or cancellation, fails only that request; the agent stays connected.
+- A hub plugin, which Magnetar compiles without Magnetar.Protocol, can't implement that interface. It exposes two public members instead: `string QuasarCompanionPluginId { get; }` and `Task<string> HandleQuasarCompanionRequestAsync(string operation, string payloadJson, CancellationToken cancellationToken)`, which returns the response JSON. An exception it throws, or a null result, comes back as a failed response. The interface wins when a plugin has both.
 
 Errors a plugin author or admin may see:
 
@@ -226,6 +291,10 @@ The QuasarHub installer always writes to `{install}/Plugins`. If you point `Quas
 - Last-known-good activation: Quasar does not mark a plugin set as good after a healthy start. The only automatic fallback is the Bootstrap crash-loop safe boot marker, which native service installs don't have.
 - Hub fields `DependencyIds`, `CompanionPluginIds` and `Platforms`, and the package manifest's `dependencies`, are read but not acted on. `QuasarVersion` only gates automatic updates; a manual install does not check it.
 
+## Native UI kit for plugins
+
+The dashboard's native controls ship in `Quasar.Ui.Abstractions.dll`, so a browser plugin can use the same buttons, fields, tables, tabs and menus as the dashboard without MudBlazor, and the same notices from `Quasar.Ui.Components`. Controls are in `Quasar.Ui.Components`; shared vocabulary (`QuasarTone`, `QuasarVariant`, `QuasarSize`) is in `Quasar.Ui`. Text and number fields commit on change; set `Immediate` to commit while typing, after a short pause. Field validation is asynchronous and can return several messages; `QuasarForm` aggregates validity and dirty state. Tables take in-memory `Items` or a `LoadData` callback, scroll sideways on narrow screens, and can stack rows into labelled cards instead. Styles come from the host's `quasar-ui.css`, and its `quasar-ui.js` adds keyboard handling for tabs, menus and tooltips. See the "Native controls" section of `Docs/QuasarPluginSystem.md`.
+
 ## Common problems
 
 - **".NET 10 SDK was not found globally or in Quasar managed storage."** Install the SDK from the prompt or with your package manager, then **Refresh SDK check**.
@@ -236,7 +305,7 @@ The QuasarHub installer always writes to `{install}/Plugins`. If you point `Quas
 - **"Only root quasar-plugin.json package manifests are supported in this installer."** The hub entry's `PackageManifest` points elsewhere. The plugin author must fix it.
 - **"Quasar plugin manifest ... is missing '...'."** `quasar-plugin.json` lacks a required field: `id`, `displayName`, `version`, `entryAssembly`, `entryType`, `projectPath`, and `companionPlugins[].id` (plus `projectPath` for owned companions).
 - **Build output in the error message.** `dotnet build` failed; the message is the compiler output. The old package stays installed.
-- **Restart is disabled or rejected.** Read the restart capability and repair instructions on Updates. Native service verification must belong to this Quasar process. Missing, stale, unreadable or denied verification leaves Quasar running; repair the existing services with the current installer, or restart a foreground process by hand. A pending update also blocks a manual restart.
+- **Restart is disabled or rejected.** Read the restart capability and repair instructions on Updates. Native service verification must belong to this Quasar process. Missing, stale, unreadable or denied verification leaves Quasar running; repair the existing services with the current installer, or restart a foreground process by hand. With a pending or staged native update, the restart control warns which version will be installed and asks you to confirm **Update and Restart Quasar**. Cancel leaves the update unchanged. Active preparation, cutover, recovery or another queued restart still prevents a second restart.
 - **A plugin is installed but not loaded.** Restart Quasar, then check **Load Errors** and the Quasar log for "Quasar UI plugin safe mode is enabled" or the plugin's load error. Typical load errors: "Quasar plugin entry assembly was not found", "Plugin entry type not found", "Plugin entry type does not implement IQuasarPlugin".
 - **An update loaded but the browser still runs old plugin JavaScript.** Quasar sends plugin files with `Cache-Control: no-store`. A reverse proxy that caches anyway serves stale files: turn off **Cache Assets** in Nginx Proxy Manager, or add a Cloudflare cache rule to bypass `/_quasar/plugins/`, purge the cache once, and reload the page with the browser cache disabled.
 - **Automatic updates never happen.** Check that the checkbox is on, Quasar runs as its installed service (or under Bootstrap), safe boot is off, the plugin is enabled, and its hub `QuasarVersion` is empty, exact or `>=`.
@@ -255,6 +324,7 @@ The QuasarHub installer always writes to `{install}/Plugins`. If you point `Quas
 - `Quasar/Services/Plugins/QuasarPluginPackageManifestReader.cs`
 - `Quasar/Services/Plugins/QuasarManagedDotNetSdkService.cs`
 - `Quasar/Services/Plugins/QuasarLoadedUiPlugin.cs`
+- `Quasar/Services/Discord/DiscordPluginInteractions.cs`
 - `Quasar/Services/QuasarCompanionChannel.cs`
 - `Quasar/Services/AgentRegistry.cs`
 - `Quasar/Services/DedicatedServerRuntimePreparer.cs`
@@ -262,12 +332,45 @@ The QuasarHub installer always writes to `{install}/Plugins`. If you point `Quas
 - `Quasar/Services/Updates/QuasarUpdateOptions.cs`
 - `Quasar/Services/Updates/QuasarUpdateService.cs`
 - `Quasar/Services/Updates/UpdateNotice.cs`
-- `Quasar/Components/Pages/UiPlugins.razor`
-- `Quasar/Components/Pages/Notifications.razor`
-- `Quasar/Components/Pages/Entities.razor`
+- `Quasar/Services/Updates/PushNotificationService.cs`
+- `Quasar/Services/Plugins/QuasarUiPluginDashboardOperations.cs`
+- `Quasar/Components/Layout/WasmPageLayout.razor`
+- `Quasar/wwwroot/quasar-configs.js`
+- `Quasar/wwwroot/app.css`
+- `Quasar/wwwroot/quasar-ui.css`
+- `Quasar/wwwroot/quasar-ui.js`
+- `Quasar.Ui.Abstractions/Dialogs/IQuasarDialogService.cs`
+- `Quasar.Ui.Abstractions/Dialogs/QuasarDialogOptions.cs`
+- `Quasar.Ui.Abstractions/Toasts/IQuasarToastService.cs`
+- `Quasar.Ui.Abstractions/Toasts/QuasarToastOptions.cs`
+- `Quasar.Ui.Abstractions/Components/Feedback/QuasarInlineNotice.razor`
+- `Quasar.Ui.Abstractions/Components/Feedback/QuasarInlineNoticeVariant.cs`
+- `Quasar.Ui.Abstractions/Components/Forms/QuasarFieldBase.cs`
+- `Quasar.Ui.Abstractions/Components/Tables/QuasarTable.razor`
+- `Quasar.Ui.Abstractions/Components/Patterns/QuasarCopyablePath.razor`
+- `Quasar.Client/Components/Shared/QuasarDialogHost.razor`
+- `Quasar.Client/Components/Shared/QuasarDialogInstanceHost.razor`
+- `Quasar.Client/Components/Shared/QuasarDialogContentHost.razor`
+- `Quasar.Client/Components/Shared/QuasarDialogFrame.razor`
+- `Quasar.Client/Components/Shared/QuasarToastHost.razor`
+- `Quasar.Client/Components/Shared/QuasarToastItem.razor`
+- `Quasar.Client/Ui/ServiceCollectionExtensions.cs`
+- `Quasar.Client/Ui/Dialogs/QuasarDialogService.cs`
+- `Quasar.Client/Ui/Dialogs/QuasarDialogEntry.cs`
+- `Quasar.Client/Ui/Dialogs/QuasarDialogCancellation.cs`
+- `Quasar.Client/Ui/Dialogs/QuasarMessageBoxDialog.razor`
+- `Quasar.Client/Ui/Toasts/QuasarToastService.cs`
+- `Quasar/Components/Layout/PluginNavItems.razor`
+- `Quasar/Services/Plugins/QuasarNavIconSanitizer.cs`
+- `Quasar.Client/UiPlugins/UiPluginsView.razor`
+- `Quasar.Client/UiPlugins/PluginCatalogDescriptionDialog.razor`
+- `Quasar.Client/UiPlugins/PluginCatalogDescriptionDialog.razor.css`
+- `Quasar.Client/UiPlugins/BrowserSdkAuthorization.razor`
+- `Quasar.Client/Administration/NotificationPage.razor`
+- `Quasar.Client/Components/EntitiesView.razor`
 - `Quasar/Components/Layout/NavMenu.razor`
 - `Quasar/Components/Layout/PluginNavItems.razor`
-- `Quasar/Components/Shared/QuasarExtensionOutlet.razor`
+- `Quasar.Client/Components/BrowserExtensionOutlet.razor`
 - `Quasar.Bootstrap/Program.cs`
 - `Quasar/Services/QuasarShutdownService.cs`
 - `Shared/Updates/QuasarServiceInstallation.cs`
@@ -286,13 +389,14 @@ The QuasarHub installer always writes to `{install}/Plugins`. If you point `Quas
 - `Quasar.Plugin.Abstractions/Extensions/QuasarPatchMode.cs`
 - `Quasar.Plugin.Abstractions/Security/QuasarPolicyNames.cs`
 - `Magnetar.Protocol/Bridge/IQuasarCompanionRequestHandler.cs`
+- `Quasar.Agent/CompanionHandlers.cs`
 - `Magnetar.Protocol/Model/CompanionPluginRequest.cs`
 - `Magnetar.Protocol/Model/CompanionPluginResponse.cs`
 - `Magnetar.Protocol/Runtime/MagnetarPaths.cs`
 - `Quasar.Tests/QuasarManagedDotNetSdkServiceTests.cs`
 - `Quasar.Tests/QuasarUiPluginStateStoreTests.cs`
-- `Quasar/Components/Shared/QuasarOperationLoader.razor`
-- `Quasar/Components/Shared/QuasarOperationLoader.razor.css`
+- `Quasar.Client/UiPlugins/QuasarOperationLoader.razor`
+- `Quasar/wwwroot/quasar-ui.css`
 - `Quasar/Services/WebServiceOptions.cs`
 - `Quasar.Tests/QuasarShutdownTests.cs`
 - `Quasar/Services/Plugins/QuasarCoreOperations.cs`

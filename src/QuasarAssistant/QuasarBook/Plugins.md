@@ -53,7 +53,7 @@ To turn one off, remove it from **Plugins to load** and click **Save Profile**. 
 
 ### Checking that plugins loaded
 
-The server's detail panel on the Dashboard shows **Plugins** as loaded/selected, for example `3/4`. Quasar compares the profile's plugin list with the plugins the agent reports as loaded. The value turns to the warning color when the numbers differ.
+The server's detail panel on the Dashboard and in expanded server-list rows shows **Plugins** as loaded/selected, for example `3/4`. Quasar compares the profile's plugin list with the plugins the agent reports as loaded. The value turns to the warning color when the numbers differ. Hover over **Plugins** or its count to see the names of selected plugins not reported as loaded. The same description is available to screen readers. If the agent only reports a count, the tooltip says names are unavailable and points to the server logs. A missing plugin is not necessarily a confirmed load error; check the logs for the cause.
 
 ## Files Quasar writes for Magnetar
 
@@ -78,7 +78,7 @@ Clusters work differently. Staging a cluster profile freezes the exact plugin bu
 The **Plugins** page (navigation **Plugins**, title "Plugin configuration") edits live settings of plugins that expose a configuration to Quasar.
 
 1. Pick the server in **Server**. Only connected servers that report at least one configurable plugin are listed. With none, the page shows "No connected server is exposing editable plugin configuration."
-2. Expand a plugin. Quasar renders an editor from the plugin's own schema (tabs, sections, fields, lists, dictionaries), with padded sections and space between fields and tab content. Values that have no dedicated field type are edited as raw JSON text.
+2. Expand a plugin. Quasar renders an editor from the plugin's own schema (tabs, sections, fields, lists, dictionaries), with padding below each expansion header, padded sections, and space between fields and tab content. Values that have no dedicated field type are edited as raw JSON text.
 3. Click the apply button. **Reset defaults** fills in the plugin's default values; you still have to apply them.
 
 Quasar sends the new values to the server through the agent and the plugin applies them on the game thread. The success message ("Applied configuration to ...") means Quasar delivered the values to the server.
@@ -95,7 +95,7 @@ Each time a standalone server's agent reports its plugin configuration, Quasar s
 
 ## Plugin logs
 
-The **Plugin logs** section on the **Plugins** page shows structured log lines that plugins write through the PluginSdk logger on managed servers. Filters: **Server**, **Plugin**, **Level**, **Range** (last 1h, 24h, 7d or all), **Limit** and **Filter text**. Times are UTC.
+The **Plugin logs** section on the **Plugins** page shows structured log lines that plugins write through the PluginSdk logger on managed servers. Filters: **Server**, **Plugin**, **Level**, **Range** (last 1h, 24h, 7d or all), **Limit** and **Filter text**.
 
 - Quasar keeps the newest 10,000 entries per server in memory. They are gone after a Quasar restart.
 - While Quasar is unreachable, the agent buffers up to 10,000 lines and sends them after it reconnects.
@@ -214,7 +214,11 @@ A cluster node that owns no partitions (a hot spare, or a node still starting) l
 
 It runs commands from Quasar: refresh, send chat, whisper and faction chat, run a chat command (a `!` line typed on the **Chat** page), save world, stop server, kick, ban, unban, promote, demote, set promote level, clear kick cooldown, list and delete entities, change profiler mode, apply plugin configuration, and companion requests from UI plugins. Cluster nodes reject the agent-local save and stop commands.
 
+Commands that touch the game run once per game tick from the agent's own queue, several in the same tick, with save and stop always first. Other commands share about 2 ms of each tick and run in the order they arrived. A command Quasar has stopped waiting for, for example after a long save or a physics stall, is dropped instead of running late; save and stop never are. When commands had to wait 5 seconds or more, the server console shows "[Quasar.Agent] The game thread was busy: N Quasar command(s) waited up to S s to run.", at most once a minute. Commands still queued when the connection to Quasar drops are dropped too; Quasar sends a stop again when the agent reconnects.
+
 Plugin statistics appear on **Analytics**; players, chat and entities on their own pages. See [Monitoring](Monitoring.md).
+
+Player death reporting uses the session's native player-death event and per-character fallback callbacks. It filters out bots and wildlife and suppresses duplicate reports. Subscriptions follow the current session and are removed when the session changes or the plugin unloads. The agent does not attach to the global `MyVisualScriptLogicProvider.PlayerDied` delegate, avoiding BuildInfo's warning about the agent's callback. Restart the game server after updating Quasar to load this agent change. See [BuildInfo reports a leaked PlayerDied callback](Troubleshooting.md#buildinfo-reports-a-leaked-playerdied-callback).
 
 ### In-game commands
 
@@ -226,11 +230,13 @@ On standalone servers the agent registers three chat commands:
 | `!restart [seconds]` | Saves and restarts after the delay (default 10, 0 to 3600), with countdown announcements. Quasar keeps the goal state On. "Restart already scheduled." if one is pending. |
 | `!quit` | Quits immediately without saving. |
 
+On standalone servers and cluster nodes it also registers `!authorize` and the UI plugins' player commands, such as `!ask <question>`, for every player; see [Servers](Servers.md#in-game-commands-from-quasaragent).
+
 The agent also takes over the stops and restarts that other plugins request through PluginSdk `ServerControl`, such as `!ess restart` and `!ess stop`, so Quasar restarts the server or keeps it off instead of counting a crash. See [Servers](Servers.md#stops-and-restarts-requested-by-plugins).
 
 ### When Quasar is unreachable
 
-The agent keeps the server running and retries the connection. If it had connected at least once and Quasar stays unreachable for the offline window, the agent saves the world and stops the server. Cluster nodes never stop on their own.
+The agent keeps the server running and retries the connection. It keeps the chart metrics of the last 30 minutes (one sample every 2 seconds) and sends them with its first snapshot after it reconnects, so the charts have no hole for the time Quasar was restarting or updating. If it had connected at least once and Quasar stays unreachable for the offline window, the agent saves the world and stops the server. Cluster nodes never stop on their own.
 
 | Setting (`Quasar` section of appsettings.json) | Environment variable | Default |
 | --- | --- | --- |
@@ -247,7 +253,7 @@ Quasar integrates with plugins through Magnetar's PluginSdk. The code under `Qua
 
 - **Configuration editor.** A plugin whose public `PluginConfig` property uses PluginSdk config options appears on the **Plugins** page with an editor built from its schema. A plugin can also implement `IQuasarConfigProvider` from `Magnetar.Protocol` and exchange the config as JSON. Configs the SDK tracks but the plugin does not expose through a public property are read-only: "SDK-tracked configuration is read-only here. Edit its plugin-owned settings directly, or prepare cluster configuration."
 - **Logs.** Quasar sets `QUASAR_AGENT` for every managed server, which makes the PluginSdk logger send structured lines to the **Plugin logs** panel.
-- **Statistics.** Statistics published through PluginSdk `PluginStats` are forwarded by the agent and charted on **Analytics**.
+- **Statistics.** Statistics published through PluginSdk `PluginStats` are forwarded by the agent and charted on **Analytics**. Quasar also stores them per row label (for example per player), per server or per whole cluster, and charts that history on **Plugin statistics history**; see [Monitoring](Monitoring.md#plugin-statistics-history).
 - **UI plugin companions.** A server plugin that implements `IQuasarCompanionRequestHandler` can answer requests from a Quasar UI plugin. See [UI plugins](UiPlugins.md#companion-data-channel).
 
 ## Registering a new plugin
@@ -280,7 +286,7 @@ collisions, limits and the required Magnetar version.
 
 ## Sources
 - `Docs/SecurityUpgradeDIS0042.md`
-- `Quasar/Services/QuasarDefaultPlugins.cs`
+- `Quasar.Client/Configs/QuasarDefaultPlugins.cs`
 - `Quasar/Services/ExistingServerImportService.cs`
 - `README.md`
 - `Docs/ClusterPlugins.md`
@@ -301,23 +307,26 @@ collisions, limits and the required Magnetar version.
 - `Quasar/Services/AgentSocketAuthenticator.cs`
 - `Quasar/Services/ClusterSetupService.cs`
 - `Quasar/Services/PluginSdk/PluginConfigService.cs`
-- `Quasar/Services/PluginSdk/PluginConfigDtos.cs`
+- `Quasar.Client/Fleet/PluginConfigDtos.cs`
 - `Quasar/Services/PluginSdk/PluginLogStream.cs`
-- `Quasar/Models/QuasarConfigProfile.cs`
+- `Quasar.Client/Configs/QuasarConfigProfile.cs`
 - `Quasar/Models/DedicatedServerPathResolver.cs`
-- `Quasar/Components/Pages/Plugins.razor`
-- `Quasar/Components/Pages/Configs.razor`
-- `Quasar/Components/Pages/PluginManifestPickerDialog.razor`
-- `Quasar/Components/PluginConfigEditor.razor`
-- `Quasar/Components/PluginLogPanel.razor`
-- `Quasar/Components/Dashboard/ServerDetailPanel.razor`
-- `Quasar/Components/Pages/Analytics.razor`
-- `Quasar/Components/Dashboard/ClusterPluginConfigurationPanel.razor`
+- `Quasar.Client/Components/ServerPluginSettings.razor`
+- `Quasar.Client/Configs/ConfigEditor.razor`
+- `Quasar.Client/Configs/PluginManifestPickerDialog.razor`
+- `Quasar.Client/Components/SchemaConfigEditor.razor`
+- `Quasar/wwwroot/quasar-ui.css`
+- `Quasar.Client/Components/LivePluginLogs.razor`
+- `Quasar.Client/Components/FleetLiveDetails.razor`
+- `Quasar.Client/Components/AnalyticsView.razor`
+- `Quasar.Client/Clusters/ClusterPluginConfigurationPanel.razor`
 - `Quasar/Components/Layout/NavMenu.razor`
 - `Quasar.Agent/AdminPlugin.cs`
 - `Quasar.Agent/AgentConnection.cs`
 - `Quasar.Agent/AgentOptions.cs`
 - `Quasar.Agent/GameBridge.cs`
+- `Quasar.Agent/MetricsBacklog.cs`
+- `Quasar.Agent/GameThreadCommandQueue.cs`
 - `Quasar.Agent/PluginLogOutbox.cs`
 - `Quasar.Agent/StopCommand.cs`
 - `Quasar.Agent/WebServiceLocator.cs`
@@ -329,8 +338,12 @@ collisions, limits and the required Magnetar version.
 - `Quasar.Tests/DevFolderRuntimePreparationTests.cs`
 - `Quasar.Tests/PluginHubTests.cs`
 - `Quasar.Tests/PluginConfigSnapshotPersistenceTests.cs`
+- `Quasar.Tests/PluginLoadTooltipTests.cs`
 - `Quasar/Services/QuasarCommandAliases.cs`
 - `Quasar.Agent/CommandAliasConfiguration.cs`
 - `Quasar.Agent/SupervisedLifecycle.cs`
 - `Quasar/Services/GitHubUpdateCredentialsCatalog.cs`
 - `Magnetar.Protocol/Transport/AgentMessageLimits.cs`
+- `Quasar.Agent/PlayerCommands.cs`
+
+- `Docs/PlayerAuthentication.md`

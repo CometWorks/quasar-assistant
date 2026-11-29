@@ -12,7 +12,7 @@ Each server definition points to one profile (**Configuration profile**) and one
 
 ## Config profiles
 
-Open **Configs** in the navigation menu (page title "Configuration profiles"). Clicking a server's profile name on the Dashboard opens the same editor as a full-screen **Config Profiles** dialog.
+Open **Configs** in the navigation menu (page title "Configuration profiles"). The dashboard links to the selected profile. Both `configs?profileId=<id>` and `configs?profile=<id>` open the same browser editor. A viewer can browse the profile, including the password-configured indicator. Quasar checks edit permissions on the worker before applying changes. Workshop Web API keys and Steam passwords stay on the worker.
 
 The left column lists profiles. Type a name in **New profile name** and click **Create profile** to add an empty profile. Each profile has **Clone <name>** and **Delete <name>** buttons.
 
@@ -43,6 +43,8 @@ The profile does not hold the game port, listen IP, server and world names, rest
 
 Expanded sections keep space below the final field and its help text, including
 **Solar Radiation Intensity** and its oxygen pressurization and radiation requirements.
+World option search highlights and mod dependency cycle warnings use colors from
+your active [Appearance palette](Monitoring.md#appearance).
 
 ### Command aliases
 
@@ -137,6 +139,28 @@ Offline is unsafe on a dedicated server because Space Engineers gives every conn
 - Quasar.Agent rejects every client whose direct address is not loopback. Relayed connections are rejected too.
 
 Public, Friends and Private use the server's own **Listen IP**.
+
+### Warfare 3 and grid storage settings
+
+Open **Configs**, select the profile, and open **World**. Under **Blocks & Combat**, set:
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| **Allow Gravity Drives** | Off | Allows artificial gravity to affect Artificial Mass blocks and Space Balls. |
+| **Allow Dampening to Hostile Grids** | Off | Lets characters use relative dampeners to match the movement of hostile grids. |
+| **Enable Jump Detection** | On | Allows large or heavy grids making long jumps to leave temporary GPS markers at their destinations. |
+
+Under **Economy & Contracts**, the grid storage settings include:
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| **Grid Storage Minutes Per Km** | 0.004 | Adds retrieval time per kilometer between the storage location and the retrieval terminal. |
+| **Grid Storage Combat Cooldown (sec)** | 60 | Sets how long a grid must be out of combat before it can be stored. Set to 0 to disable the cooldown. |
+| **Grid Storage Max Retrieval Distance (m)** | 0 | Limits how far the retrieval terminal can be from the storage location. Set to 0 for unlimited distance. |
+
+World imports that read session settings pick up these values from the world XML. Older profiles use the game defaults above for missing values. If you set a custom value directly in the game's XML, enter it in the profile before applying it.
+
+Save the profile and restart an assigned standalone server. For a cluster, [stage and apply the profile changes](Clusters.md#cluster-settings-and-configuration-profile). If a profile change was already staged before Quasar added these settings, stage it again before applying it.
 
 ### Mods
 
@@ -285,41 +309,39 @@ Step 5 runs before the oxygen check, so the profile's **Enable Oxygen** decides 
 - **"Selected world save is missing Sandbox.sbc."**: the folder is not a valid save. Create a save from a template or copy a complete save folder.
 
 ## Sources
-- `Quasar/Components/Shared/DedicatedServerSetupStatus.razor`
-- `Quasar/Services/QuasarDefaultPlugins.cs`
+- `Quasar.Client/Components/FleetPreparation.razor`
+- `Quasar.Client/Configs/QuasarDefaultPlugins.cs`
 - `Docs/StateMachines/ConfigProfileChanges.md`
 - `Docs/Configuration.md`
 - `Docs/QuasarArchitecture.md`
 - `Magnetar.Protocol/Runtime/MagnetarPaths.cs`
-- `Quasar/Models/QuasarConfigProfile.cs`
+- `Quasar.Client/Configs/QuasarConfigProfile.cs`
 - `Quasar/Models/QuasarWorldTemplate.cs`
 - `Quasar/Models/DedicatedServerPathResolver.cs`
 - `Quasar/Services/QuasarConfigProfileCatalog.cs`
 - `Quasar/Services/ChildFileWatcher.cs`
-- `Quasar/Services/QuasarConfigMetadata.cs`
+- `Quasar.Client/Configs/QuasarConfigMetadata.cs`
 - `Quasar/Services/QuasarWorldTemplateCatalog.cs`
 - `Quasar/Services/WorldTemplateImportLocationService.cs`
 - `Quasar/Services/WorldSandboxConfigEditor.cs`
 - `Quasar/Services/WorldStartupCompatibilityGuard.cs`
 - `Quasar/Services/DedicatedServerRuntimePreparer.cs`
-- `Quasar/Services/ServerManagementActions.cs`
+- `Quasar/Services/Plugins/QuasarFleetDashboardOperations.Editor.cs`
 - `Quasar/Components/Layout/NavMenu.razor`
-- `Quasar/Components/Pages/Configs.razor`
-- `Quasar/Components/Pages/Configs.razor.css`
-- `Quasar/Components/Pages/ConfigsPageDialog.razor`
-- `Quasar/Components/Pages/ConfigProfilePendingChangesDialog.razor`
-- `Quasar/Components/Pages/ConfigProfileQuickCreateDialog.razor`
-- `Quasar/Components/Pages/WorldTemplates.razor`
-- `Quasar/Components/Pages/WorldTemplateConfigProfileDialog.razor`
-- `Quasar/Components/Pages/WorldTemplateFromServerDialog.razor`
-- `Quasar/Components/Pages/WorldTemplateQuickImportDialog.razor`
-- `Quasar/Components/Pages/MergeWorldTemplateModsDialog.razor`
-- `Quasar/Components/Pages/CreateWorldSaveFromTemplateDialog.razor`
-- `Quasar/Components/Pages/ServerEditorDialog.razor`
+- `Quasar.Client/Configs/ConfigEditor.razor`
+- `Quasar.Client/Configs/ConfigEditor.razor.css`
+- `Quasar.Client/Configs/ConfigProfilePendingChangesDialog.razor`
+- `Quasar.Client/Components/FleetQuickProfile.razor`
+- `Quasar.Client/Components/WorldLibrary.razor`
+- `Quasar.Client/Components/WorldImportForm.razor`
+- `Quasar.Client/Pages/WorldTemplateFromServerDialog.razor`
+- `Quasar.Client/Configs/MergeWorldTemplateModsDialog.razor`
+- `Quasar.Client/Components/FleetChooseTemplate.razor`
+- `Quasar.Client/Components/FleetServerEditor.razor`
 - `Quasar.Agent/OfflineModeNetworkGuard.cs`
 - `Quasar/Services/QuasarCommandAliases.cs`
-- `Quasar/Components/CommandAliasesEditor.razor`
-- `Quasar/Components/ConfigProfileReadOnly.razor`
+- `Quasar.Client/Configs/CommandAliasesEditor.razor`
+- `Quasar.Client/Configs/ConfigProfileReadOnly.razor`
 - `Quasar.Agent/CommandAliasConfiguration.cs`
 - `Quasar.Agent/AdminPlugin.cs`
 - `Quasar/Services/ClusterSetupService.cs`
@@ -330,6 +352,3 @@ Step 5 runs before the oxygen check, so the profile's **Enable Oxygen** decides 
 - `Quasar/Services/ServerWorldImportService.cs`
 - `Quasar/Services/ServerWorldImportApi.cs`
 - `Quasar/Services/Backup/ServerRestoreCoordinator.cs`
-- `Quasar/Components/Shared/WorldImportSourcePicker.razor`
-- `Quasar/Components/Pages/ServerWorldImportDialog.razor`
-- `Quasar/Components/Pages/ServerWorldImportTargetDialog.razor`

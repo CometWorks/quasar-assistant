@@ -29,7 +29,7 @@ A first interactive administrator session shows **Set up administrator access**.
 
 Select **Self-deploy** or **Use hosted panel**, then choose **Next**. **Back** returns from the hosted settings and keeps the name you entered. **Cancel** closes setup without configuring public access; setup comes back on the next page load while no admin is configured. Headless startup is not blocked. Reopen setup at **Security → Manage access setup**. See [Hosted access](HostedPanel.md) for automatic enrollment and its current availability.
 
-Before you save the administrator, setup explains that the panel refreshes to apply permissions. A brief reconnect message after saving is expected, including with WebRTC. Your mapping is saved before the refresh.
+Before you save the administrator, setup explains that the panel refreshes to apply permissions. Your mapping is saved before the refresh.
 
 Starting hosted enrollment switches the dialog to a progress screen with live updates and **Cancel** as its only button while connecting. **Open Quasar dashboard** appears once the hosted panel is active and its connection checks pass, and opens the dashboard in the current tab. **Self-deploy** appears only on the access-method screen, never on later hosted steps or when reopening a completed enrollment. Canceling setup does not cancel a paid subscription.
 
@@ -45,8 +45,8 @@ Private LAN clients are also trusted by default. For example, a browser on
 `192.168.1.10` can open `http://192.168.1.80:8080` when Quasar runs at
 `192.168.1.80`. Private IPv4 ranges (`10/8`, `172.16/12`, `192.168/16`),
 IPv6 ULA (`fc00::/7`), and directly attached IPv4 subnets are accepted.
-Turn off **Trust private LAN access** on Security to opt out
-(`Quasar:Auth:TrustedNetworkBypass:AllowSameSubnet: false`). An explicit saved
+Turn off **Skip Steam sign-in for private LAN clients** on Security to opt out
+(`Quasar:Auth:TrustedNetworkBypass:BypassSignInForPrivateLan: false`). An explicit saved
 `false` keeps LAN bypass disabled. Loopback has its separate `AllowLoopback` switch.
 Both bypasses require an accepted destination and same-origin browser context;
 reverse proxies also need correctly configured forwarding. See
@@ -100,6 +100,8 @@ The **Dashboard** (`/`) shows two things before the first server exists:
 - **Data Handling Consent** with **YES** and **NO** buttons. The choice controls Magnetar statistics, diagnostic reports to CometWorks and server listings. Until you choose, sharing stays off. You can change it later on the **Security** page. See [Diagnostics](Diagnostics.md).
 - Preparation feedback for **SteamCMD**, **Dedicated Server** and **Magnetar**. In the first-world step this appears beside **Choose DS World** and explains the automatic checks, downloads and validation. Other Dashboard views use the **Managed Runtime** panel. Downloads and validation show SteamCMD percentages when available, plus elapsed time. The first run can take several minutes. Server starts remain blocked until the required runtime is ready. Failed steps show the error, troubleshooting guidance and **Retry preparation** (or **Retry** in Managed Runtime). Retrying requires server-edit permission and keeps your setup choices.
 
+The guide runs in the browser. The **Refresh** button updates fleet status immediately, and Quasar also refreshes it in the background. The available setup choices follow the operating system of the Quasar machine.
+
 ## The first-server dialog
 
 When no server or cluster exists, the Dashboard opens **Set Up First Server**. It
@@ -112,7 +114,7 @@ use **Done** or **Close** when finished. Background refreshes never dismiss setu
 - **Cluster**: on Linux, with cluster-management permission, opens [guided cluster setup](ClusterSetup.md). The Dashboard keeps a **Continue cluster setup** panel until explicitly skipped or closed. It links to controls once a cluster is deployed.
 - **Import Existing Server**: continues in the same dialog with the importer (see below).
 
-The dialog needs both the `CanEditServers` and `CanEditConfigs` permissions (roles `editor` or `admin`). Viewers do not see it. Later you can reopen it from **Setup guide** (all available choices) or **Import server** (import only). Refreshing during import returns to source selection so the source is read again and its stopped state must be confirmed again. After a completed import, refresh resumes the server setup guide instead of starting another import. **New server** separately opens the server-kind chooser, where **Cluster** stays visible but grayed out on Windows with a Linux requirement explanation.
+The dialog needs both the `CanEditServers` and `CanEditConfigs` permissions (roles `editor` or `admin`). Viewers do not see it. Later you can reopen it from **Setup guide** (all available choices) or **Import server** (import only). Refreshing during import returns to source selection so the source is read again. Folder imports must confirm the stopped state again; ZIP uploads do not require that confirmation. After a completed import, refresh resumes the server setup guide instead of starting another import. **New server** separately opens the server-kind chooser, where **Cluster** stays visible but grayed out on Windows with a Linux requirement explanation.
 
 ## Create a new server with the wizard
 
@@ -150,11 +152,15 @@ Discovery and import show an operation loader with elapsed time and next-step gu
    - For **Upload ZIP**, include one server instance with its config and `Saves` folder. A Torch ZIP also needs `Torch.cfg` and the instance folder. Files can be at the ZIP root or inside an enclosing folder. The ZIP must contain exactly one `SpaceEngineers-Dedicated.cfg` for vanilla imports, or exactly one `Torch.cfg` for Torch imports.
    - For **Server Folder**, choose **Copy** (source world folders stay unchanged) or **Move** (selected source world folders are deleted after a successful import). ZIP uploads always copy and leave the ZIP on your PC unchanged. Click **Analyze**.
 3. **Analyze and select**: review warnings, set the **Quasar display name** and **Quasar identifier**, tick the worlds to import, pick the **Primary managed world** and choose which settings to transfer.
-4. **Confirm**: tick **I confirm source server is stopped** and click **Import**.
+4. **Confirm**: for **Server Folder**, tick **I confirm source server is stopped**
+   and click **Import**. For **Upload ZIP**, click **Import** directly; the stopped
+   confirmation checkbox is hidden because Quasar imports an uploaded snapshot.
 
 Quasar reads the ZIP index from your browser and validates the server configuration before transferring world data. It copies only `Torch.cfg` when needed, the chosen instance's `SpaceEngineers-Dedicated.cfg` and the detected worlds. World checkpoints are validated before terrain and mod-storage files transfer. All detected worlds are read for review; you choose which to keep on the next step. Runtime binaries, plugins, logs, caches, unrelated worlds and each world's `Backup` folder stay on your PC. Quasar requests ZIP metadata and needed file ranges without storing a complete copy of the ZIP. Index and header reads can include a small amount of neighboring data.
 
 Transfers show progress and offer **Cancel upload**. Limits are 10 GiB transferred, including ZIP metadata, 50 GiB of required extracted files, 100,000 archive entries and 16 MiB per server configuration. The ZIP on your PC can be larger than 10 GiB. Quasar rejects unsafe paths, links and case-conflicting names before file contents transfer. Uploaded configs can only refer to files inside the extracted server folder. Temporary files are removed after success, cancellation or closing the importer; they remain available when you use **Back** to review the same upload.
+
+If **Analyze** reports "The value 'getLength' is not a function", update Quasar to a release with the ZIP browser interop fix, reload the dashboard and select the ZIP again. This error comes from the browser file reference, before Quasar can analyze the archive.
 
 Quasar finds worlds as folders containing `Sandbox.sbc`: the world named in the config's `LoadWorld` and every folder under `Saves`. The world from `LoadWorld` is marked **active** and preselected as primary. `LoadWorld` paths written on Windows, including Wine `Z:` paths, are resolved on Linux; if the path does not exist, Quasar looks for a folder with the same name under `Saves`.
 
@@ -209,14 +215,14 @@ With **Network** selected, the world's online mode is copied as is, including Of
 
 ## Sources
 
-- `Quasar/Components/Pages/PostInstallSetup.razor`
-- `Quasar/Components/Shared/AccessSetupPrompt.razor`
-- `Quasar/Components/Shared/DedicatedServerSetupStatus.razor`
-- `Quasar/Components/Pages/WorldTemplateQuickImportDialog.razor`
+- `Quasar.Client/Administration/SetupPage.razor`
+- `Quasar.Client/Administration/DashboardSetupPrompt.razor`
+- `Quasar.Client/Components/FleetPreparation.razor`
+- `Quasar.Client/Components/WorldImportForm.razor`
 - `Quasar/Services/WorldTemplateImportLocationService.cs`
 - `Quasar/Services/ManagedDedicatedServerRuntimeResolver.cs`
-- `Quasar/Components/Pages/NewServerDialog.razor`
-- `Quasar/Services/ServerManagementActions.cs`
+- `Quasar.Client/Pages/NewServerDialog.razor`
+- `Quasar/Services/Plugins/QuasarFleetDashboardOperations.Editor.cs`
 - `Docs/QuickStart.md`
 - `Docs/Docker.md`
 - `Docs/Configuration.md`
@@ -226,13 +232,12 @@ With **Network** selected, the world's online mode is copied as is, including Of
 - `scripts/install.ps1`
 - `Quasar/Program.cs`
 - `Quasar/appsettings.json`
-- `Quasar/Components/Pages/Home.razor`
-- `Quasar/Components/Pages/ExistingServerImportDialog.razor`
-- `Quasar/Components/Pages/ServerEditorDialog.razor`
-- `Quasar/Components/Pages/WorldTemplateConfigProfileDialog.razor`
-- `Quasar/Components/Pages/Security.razor`
-- `Quasar/Components/Layout/MainLayout.razor`
-- `Quasar/Components/Shared/AccessSetupDialog.razor`
+- `Quasar.Client/Pages/Home.razor`
+- `Quasar.Client/Components/ImportExistingServerDialog.razor`
+- `Quasar.Client/Components/FleetServerEditor.razor`
+- `Quasar.Client/Administration/SecurityPage.razor`
+- `Quasar/Components/Layout/WasmPageLayout.razor`
+- `Quasar.Client/Administration/DashboardSetupDialog.razor`
 - `Quasar/Services/ExistingServerImportService.cs`
 - `Quasar/Services/WorldSaveFiles.cs`
 - `Quasar/Services/BrowserZipFileStream.cs`
@@ -246,10 +251,10 @@ With **Network** selected, the world's online mode is copied as is, including Of
 - `Quasar/Services/Auth/QuasarRoleMapper.cs`
 - `Quasar/Services/Auth/QuasarAuthConstants.cs`
 - `Quasar/Services/Auth/TrustedNetworkEvaluator.cs`
-- `Quasar/Models/QuasarConfigProfile.cs`
+- `Quasar.Client/Configs/QuasarConfigProfile.cs`
 - `Quasar/Services/BrowserLauncher.cs`
 - `Quasar/Services/WebServiceManifestHostedService.cs`
 - `scripts/install-gui.ps1`
 - `scripts/install-gui.sh`
 - `Magnetar.Protocol/Runtime/MagnetarPaths.cs`
-- `Quasar/Components/Pages/WorldTemplates.razor`
+- `Quasar.Client/Pages/WorldTemplates.razor`

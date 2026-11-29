@@ -16,7 +16,7 @@ For a term, setting, environment variable or file name, see [Index.md](Index.md)
 ## Running Quasar
 
 - [Hosted access](HostedPanel.md): Nebula enrollment, the frpc connector Quasar runs, public path URLs and their security, shared administration and billing, moving a panel, private connector files and current availability.
-- [Access control](AccessControl.md): Steam sign-in, the trusted-network bypass, the viewer, editor and admin roles, `rbac.json`, the Security page, API tokens, the machine endpoint policy, lockout recovery.
+- [Access control](AccessControl.md): Steam sign-in, the Access page, shared player Steam/Discord authentication, whitelist, promotions and priority joining, the trusted-network bypass, dashboard roles, `rbac.json`, Security, agents, Audit log, API tokens, machine endpoints and lockout recovery.
 - [Configuration](Configuration.md): `appsettings.json`, where files live, the web UI port, headless mode, logging settings, environment variables, the `Quasar` command line (`serve`, `update`, `rollback`, `cluster`).
 
 ## Servers
@@ -42,7 +42,7 @@ Clusters are in beta. They split one world across several server processes behin
 
 - [Clusters](Clusters.md): cluster terms, live health map, service addresses and grouped controls, offline partition profiles and predictions, shared power and zone costs, rate-cache administration, starting and stopping, profiles, in-game names and plugins on clusters, mods and content updates, release updates, backups, converting a standalone server to a cluster and back, the `Quasar cluster` command line.
 - [Cluster setup](ClusterSetup.md): the setup wizard, enrolling host machines (local, command, SSH or manual), prerequisites, port layout, setup errors.
-- [Cluster hosts](ClusterHosts.md): Quasar.Host packages and files, `host.json`, credentials, network policy and the connection to Quasar, systemd units, updates, shutdown, logs and connection problems.
+- [Cluster hosts](ClusterHosts.md): Quasar.Host packages and files, `host.json`, credentials, removing enrollments, network policy and the connection to Quasar, systemd units, updates, shutdown, logs and connection problems.
 
 ## When something goes wrong
 

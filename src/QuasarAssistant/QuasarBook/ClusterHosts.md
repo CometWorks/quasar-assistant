@@ -2,6 +2,8 @@
 
 The Host executor (`Quasar.Host`) is the service that runs on every cluster host machine. It starts and supervises the Cluster Gateway and the cluster nodes, keeps them running while Quasar is down, and takes orders from Quasar over an outbound connection. This page covers its packages, files, configuration, credentials, connection to Quasar, command line, updates, shutdown behavior and connection troubleshooting. Enrollment steps are in [Guided cluster setup](ClusterSetup.md#enroll-host-machines).
 
+The **Hosts** page refreshes executor and agent status every five seconds. **Add host machine** checks the selected registration every two seconds and offers a manual refresh. The browser obtains a manual ZIP through the authenticated dashboard transport. The package contains the Host's credentials.
+
 ## Packages and binary
 
 - Each Quasar release package (`quasar-linux-x64.tar.gz`, `quasar-win-x64.zip`) ships the Host executor as a self-contained single-file executable at `Host/Quasar.Host` (`Host/Quasar.Host.exe` on Windows), next to the Quasar application and its updater. Quasar's local Host, the enrollment command, SSH installation, the manual package and the automatic updater all use the file of the running Quasar release, so the Host version follows the Quasar release, not the cluster package. Enrollment does not download another release archive.
@@ -50,12 +52,15 @@ On Linux x64 every Quasar install runs its own Host executor, ID `local`, withou
 | --- | --- |
 | `LocalHost/host.json` | Host configuration. Quasar rewrites it before each start, so a changed Quasar port reaches the Host. |
 | `LocalHost/state/` | State directory, laid out as on any host machine (credentials, deployments, cluster saves). |
-| `LocalHost/host.log` | The Host's output, moved to `host.log.1` at a start once it passes 10 MB. |
+| `LocalHost/host.log` | The output of the Host, its Gateways and its nodes. The Host rotates it to `host.log.1` once it passes 64 MB, keeping `host.log.1` to `host.log.3`, and Quasar does the same at a Host start once it passes 10 MB. |
 | `LocalHost/host.pid` | PID, process identity, binary hash and configuration hash of the running Host. |
+| `LocalHost/host.wanted` | Written at the Host's first start. With it, every Quasar start starts the Host. |
 | `LocalHost/stop-clusters` | Runs `Quasar.Host stop-clusters` for this Host. The clusters unit calls it. |
 
 - The binary is the running Quasar release's `Host/Quasar.Host` (`QUASAR_HOST_BINARY` overrides it). It is not copied.
-- Quasar starts the Host when the Hosts page or cluster setup is opened, when Quasar needs it for a cluster, and at Quasar start when a cluster is deployed on this PC. It runs in its own session (`setsid`), so `Ctrl+C` on a foreground Quasar doesn't reach it. If it exits, Quasar starts it again within 15 seconds.
+- Quasar starts the Host when the Hosts page or cluster setup is opened, when the host list `GET /api/v1/host-enrollment` is read, when Quasar needs it for a cluster, and at Quasar start once it has run on this install (`host.wanted`) or when a cluster is deployed on this PC. A Quasar that never needed it, such as a trial run, doesn't start it. It runs in its own session (`setsid`), so `Ctrl+C` on a foreground Quasar doesn't reach it. If it exits, Quasar starts it again within 15 seconds. When it can't start, Quasar logs a warning with the reason once per reason and shows it on the Hosts page.
+- A Host that runs this install's `host.json` but has no `host.pid`, for example one started by hand, is adopted instead of started a second time.
+- If Quasar cannot identify the process holding the state directory lock, it shows the lock conflict on **Hosts** and waits for the lock to be released before starting another Host. Check for another Host configured to use the same state directory.
 - Commands to the local Host wait for its authenticated connection within a 30-second connection deadline, including commands from startup storage maintenance. A launch failure or timeout fails the operation without stopping Quasar; storage maintenance defers collection and applies a one-minute retry backoff. Caller cancellation and Quasar shutdown cancel the wait.
 - A restarted or updated Quasar adopts the running Host by its PID and process identity when its binary and configuration hashes match. A changed binary or configuration, including Quasar's address or port, restarts the Host. The first update from a version without a configuration hash restarts it once. The Gateway and nodes keep running, as with any Host restart.
 - When Quasar stops, it stops the Host unless a Gateway with goal On runs on it, or this PC takes part in a cluster whose Gateway runs elsewhere. Then the Host keeps running, like managed servers do, and the next Quasar start adopts it. With `Quasar:PreserveManagedServersOnShutdown` set to `false`, Quasar saves and stops those clusters with `stop-clusters` first, then stops the Host. An application update by the native updater always leaves them running.
@@ -87,7 +92,20 @@ Quasar generates every secret. Names look like `QSR_MANAGED_<hex>`. At start the
 - The enrollment credential authenticates the Host to Quasar and Quasar to the Host's control port.
 - Guided setup installs per-cluster admin, join and executor credentials on every Host. Installing them again with different values fails with "Managed credentials are immutable; use a new cluster identity to replace them." A restore installs new ones.
 - Each Gateway and node process gets only the secrets its specification references, not the enrollment credential.
+- The Host starts the Gateway and nodes with a cleared environment. From its own environment they keep only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `LD_LIBRARY_PATH`, the locale (`LANG`, `LANGUAGE`, `TZ`, `LC_*`), `XDG_*` and `DOTNET_*`, plus the basic system variables on Windows. Nodes also keep `QUASAR_BASE_URL`, `QUASAR_PUBLIC_BASE_URL`, `MAGNETAR_WEB_BASE_URL` and `MAGNETAR_HOST_ID`, so their Quasar agent finds Quasar, and get an agent token of their own. Everything else comes from the deployment. Other variables set on the Host or the Quasar service, such as `QUASAR_CLUSTER_ARCHIVE_URL` or `QUASAR_LAUNCHER_TOKEN`, don't reach them.
 - Quasar keeps its copies encrypted with its Data Protection keys. Back up `cluster-credentials.json` together with Quasar's `DataProtection-Keys` folder.
+
+## Remove an enrollment
+
+With security administration permission, choose **Remove enrollment** on the **Hosts** row. You can also select a registration under **Hosts → Add host machine** or in the setup wizard and remove it there. Confirm the dialog. An offline host can be removed, including an enrollment whose installation never finished.
+
+Quasar deletes its registration, revokes the credential and outstanding enrollment commands, and closes existing control and data tunnels. Installed Host files, systemd units, remote data and processes remain. Stop clusters safely before removing an installation on the host machine.
+
+The local Host cannot be removed through enrollment. Removal also refuses hosts used by an in-progress setup or referenced by any cluster's gateway, preparation, active or previous deployment, or update. Remove those cluster references first. Stopping a cluster alone does not remove its references.
+
+The removed ID and address can be registered again, with a new credential. Old commands, packages and remote credentials cannot authenticate the new registration. The installer preserves an old installation and refuses its different credential; use a fresh Host ID/directory or safely remove the old installation first.
+
+The API equivalent is `DELETE /api/v1/host-enrollment/{host}`: 204 on success, 404 for an unknown registration, 409 when removal is blocked. It requires security administration.
 
 ## Connection to Quasar
 
@@ -174,7 +192,9 @@ With the manual package, have your service manager run `./Quasar.Host stop-clust
 - The Host status lists the last failed launch of each node slot with its failure code, the exception the node reported, if any, and the path of the node's log on that machine. Quasar uses it to say why nodes don't start during a cluster update.
 - Before it kills a node that the Cluster Registry declared dead, or one that hit `ready_timeout`, the Host spends up to 20 seconds collecting evidence: `hang-evidence.txt` in the node's diagnostics folder with each thread's state, CPU use and stack (from the runtime's `createdump`), plus a minidump only when dump consent is granted. A planned stop or an operator's kill collects nothing. On Linux with `kernel.yama.ptrace_scope=1`, the Ubuntu default, a fully frozen node may yield thread states only.
 - A Gateway that keeps failing is started again after 5 seconds, doubling up to 5 minutes; the status then ends in `;respawn_in_seconds=N` and reports the number of failed launches in a row. A Gateway that ran for 2 minutes resets the delay. Once a Gateway with goal Off in Quasar has failed three launches in a row and no node runs, Quasar sets its goal Off on the Host too, which ends the respawns.
-- The Host prints Gateway output with the prefix `[gateway <cluster>]` and keeps its last 20 lines (300 characters each). When the Gateway exits, Quasar shows them under **Last Cluster Registry process output** with `process_exited:exit_code=N`. After a Host restart the output of a still-running Gateway is lost until it restarts.
+- A Gateway can stay alive but stop serving: after a registry persistence failure it answers every control request with 503 `registry_persistence_failed` until it restarts. The Host asks the Gateway's control endpoint (its `--control` argument) on every reconcile. Once that answer lasts 60 seconds, it records a `gateway_control_unhealthy` diagnostics report, stops the Gateway and starts it again with the same start generation, as after an exit. The status then shows `control_unhealthy:registry_persistence_failed_for_seconds=N`. Any other answer, or none, resets the count. `QUASAR_HOST_GATEWAY_UNHEALTHY_RESTART_SECONDS` in the Host's environment changes the 60 seconds; `0` turns the restart off. Fix the storage fault (a full or read-only disk, for example): the restart alone does not.
+- The Host prints Gateway output with the prefix `[gateway <cluster>]` and keeps its last 20 lines (300 characters each). When the Gateway exits, Quasar shows them under **Last Cluster Registry process output** with `process_exited:exit_code=N`.
+- On Linux the Gateway writes its output to `gateway.log` in its run root, which the Host follows. After a Host restart the new Host follows it again, so Gateway lines keep reaching the Host's log. Lines from while no Host ran are only in `gateway.log`. A Gateway started by the Host of Quasar 1.6.0.25 or older wrote into that Host's pipe: its output is lost until the Gateway restarts, and the new Host logs a `[gateway <cluster>] The Gateway (PID N) was started by an earlier Host …` line saying so. On Windows a still-running Gateway's output is lost after a Host restart.
 - If an interrupted activation or restore cannot be recovered at Host start, the Host pauses only that cluster and logs `cluster=<id> paused: <reason>`; retrying the operation from Quasar resumes it.
 
 Node and Gateway failure codes:
@@ -202,6 +222,8 @@ The Host also reports Gateway working-set RAM and total process CPU for the [clu
 | `Quasar.Host deployment prepare --file FILE --sha256 SHA256 --directory DIR` | Verify and copy deployment inputs offline. |
 | `Quasar.Host deployment configure …`, `deployment export`, `deployment import` | Offline preparation and transfer of installations. |
 | `Quasar.Host --self-test` | Built-in test. |
+
+Both `run` and `run --once` exit with code 5 if another process holds the executor lock for that state directory. The running executor keeps control. The lock file may remain after the executor exits and can be reused at the next start.
 
 `--token-env` takes the name of an environment variable holding the control credential. For an enrolled Host, that name is `command.tokenEnvironmentVariable` in `host.json` and its value is in `state/credentials.json`:
 
@@ -264,6 +286,7 @@ Stop clusters through their Quasar controls before you remove a Host installatio
 - `Quasar.Host/PausedClusters.cs`
 - `Quasar.Host/GatewayActualizer.cs`
 - `Quasar.Host/NodeActualizer.cs`
+- `Quasar.Host/ExecutionBundle.cs`
 - `Quasar.Host/ProcessOutputTail.cs`
 - `Quasar.Host/HungNodeEvidence.cs`
 - `Quasar.Host/DeploymentPreparation.cs`
@@ -273,8 +296,10 @@ Stop clusters through their Quasar controls before you remove a Host installatio
 - `Quasar.Host/Quasar.Host.csproj`
 - `Quasar.Host.Contract/HostContract.cs`
 - `Quasar/Assets/host-update.py`
-- `Quasar/Components/Pages/Hosts.razor`
-- `Quasar/Components/Shared/HostEnrollment.razor`
+- `Quasar.Client/Components/HostMachines.razor`
+- `Quasar.Client/Components/HostEnrollmentForm.razor`
+- `Quasar.Client/Components/RemoveHostEnrollment.razor`
+- `Quasar/Services/ClusterCatalog.cs`
 - `Quasar/Services/ClusterHostInstaller.cs`
 - `Quasar/Services/ClusterHostTunnels.cs`
 - `Quasar/Services/ClusterHostEnrollmentApi.cs`
@@ -290,6 +315,7 @@ Stop clusters through their Quasar controls before you remove a Host installatio
 - `scripts/package-linux-release.sh`
 - `scripts/package-windows-release.ps1`
 - `Shared/ClusterDeployment/ClusterContentStore.cs`
+- `Shared/Hosting/HostExecutionLock.cs`
 - `Shared/Networking/QuasarControlAddress.cs`
 - `Shared/Networking/MachineEndpointPolicy.cs`
 - `Quasar/Services/DedicatedServerSupervisor.cs`
