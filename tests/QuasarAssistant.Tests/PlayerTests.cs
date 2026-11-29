@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Quasar.Plugin.Abstractions.Commands;
 using Quasar.Plugin.Abstractions.Operations;
 using Quasar.Plugin.Abstractions.Security;
 using QuasarAssistant.Llm;
@@ -78,6 +79,49 @@ public sealed class PlayerTests
 
         Assert.Equal([AskCommand.NotEnabled], ask.Replies);
         Assert.Empty(harness.Server.Requests);
+    }
+
+    [Fact]
+    public async Task ShortAIsAskUnderAnotherName()
+    {
+        await using var harness = await Harness.StartAsync(Operations());
+        var commands = harness
+            .Services.GetServices<IQuasarChatCommand>()
+            .ToDictionary(command => command.Info.Name);
+        Assert.Equal(["a", "ask", "assistant"], commands.Keys.Order());
+        var ask = commands["ask"].Info;
+        var a = commands["a"].Info;
+        Assert.Equal(ask with { Name = "a", Description = a.Description }, a);
+        Assert.Contains("ask", a.Description);
+
+        var player = new PlayerAsk();
+        await commands["a"]
+            .HandleAsync(player.Game("Where is my ship?") with { Command = "a" }, default);
+        Assert.Equal([AskCommand.NotEnabled], player.Replies);
+
+        // Enabled, !a and !ask share the player's questions and conversation.
+        harness.UsePlayerBackends(Kind, "p");
+        harness.Configure(s =>
+            s with
+            {
+                Player = s.Player with
+                {
+                    Limits = new()
+                    {
+                        MaxMessages = 1,
+                        RefillMinutes = 60,
+                        RefillMessages = 1,
+                    },
+                },
+            }
+        );
+        harness.Server.Enqueue("p", Replies.Answer(Kind, "In the hangar."));
+        await commands["a"]
+            .HandleAsync(player.Game("Where is my ship?") with { Command = "a" }, default);
+        Assert.Equal("In the hangar.", player.Replies[^1]);
+        await commands["ask"].HandleAsync(player.Game("And my other one?"), default);
+        Assert.StartsWith("You have used up your questions.", player.Replies[^1]);
+        Assert.Single(harness.Server.Requests);
     }
 
     [Fact]
