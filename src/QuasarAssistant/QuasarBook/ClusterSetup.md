@@ -2,6 +2,8 @@
 
 How to create a managed cluster with the **Set up cluster** wizard: the local Host on the Quasar machine, enrolling other host machines and installing the Host executor there (enrollment command, SSH or manual package), the prerequisites, what the wizard checks and what its error messages mean. For cluster operation after setup see [Clusters](Clusters.md); for the Host executor itself see [Cluster hosts](ClusterHosts.md).
 
+During a guided deployment, the dashboard adds a resume link to the browser address. Quasar continues the operation when the browser disconnects. Reopening the link restores the selected placement, runtime progress and any reported failure.
+
 ## Before you start
 
 Quasar side:
@@ -48,6 +50,8 @@ Registration validation errors:
 - "Use a root Quasar control address or its exact enrolled Nebula panel URL, including the trailing slash."
 
 Each enrollment gets a Host executor control port (default 18400, loopback only on the host machine) and a generated credential. The Host executor connects out to Quasar; you do not open any inbound port for it.
+
+To cancel an unfinished enrollment, select its registration and choose **Remove enrollment**, or use that action on its **Hosts** row. This revokes access and frees the ID/address without deleting remote files or stopping processes. Quasar refuses removal of the local executor or hosts used by setup or cluster definitions. See [Remove an enrollment](ClusterHosts.md#remove-an-enrollment).
 
 ### The local Host on this PC
 
@@ -158,8 +162,8 @@ installation uses the same activity panel.
 Setup runs these phases:
 
 1. "Checking cluster hosts": each selected Host executor must answer with its enrolled identity and the required capabilities.
-2. "Provisioning Dedicated Server and Magnetar": installs or updates the managed runtime.
-3. "Downloading a cluster release compatible with Magnetar": downloads and selects the latest cluster release if the selected one cannot run on the installed PluginSdk.
+2. "Provisioning Dedicated Server and Magnetar": installs or updates the managed runtime. An installed DS gets `app_update` as the **Dedicated Server update on launch** mode says (see [Updates](Updates.md#dedicated-server-updates)), and a failed update stops setup.
+3. "Downloading a cluster release compatible with Magnetar": downloads and selects the latest cluster release if the selected one cannot run on the installed PluginSdk. A release that names the game version it was built for (`spaceEngineersVersion` in `cli/deployment-capabilities.json`) must match the installed DS, or setup stops.
 4. "Staging the profile's Workshop mods": resolves the mods' dependencies and downloads the current version of each mod with the managed SteamCMD, the same way **Stage profile changes** does (see [Mods and content updates](Clusters.md#mods-and-content-updates)). Magnetar's companion mod is always pinned with them, also for a profile without mods or with crossplay enabled, because Magnetar adds it to every node.
 5. "Preparing identical plugins and canonical configuration": runs Magnetar's managed exporter on a disposable copy, without starting a game server. Plugins start with their SDK default settings.
 6. "Freezing the common runtime snapshot": copies DS, Content, Magnetar, Direct Transport and the common plugins into a pinned dependency snapshot. It leaves out what a server running from the installed DS writes itself: `DedicatedServer64/ProfileOptimization` (the .NET runtime's JIT profile) and `Content/Workshop`.
@@ -201,6 +205,8 @@ Before the prepared-inputs checkpoint exists, resume also re-checks the PluginSd
 | "Cannot reach Host executor '<id>'. Start the Host executor (Quasar.Host) on that host machine and wait for it to reconnect before retrying." | The Host is offline. See [Cluster hosts](ClusterHosts.md#troubleshooting-connection-problems). |
 | "Cluster release <v> cannot run on the installed Magnetar: it needs PluginSdk contract <x.y>, but Magnetar has <x.y>. …" | The cluster release and Magnetar have incompatible PluginSdk contracts. The message says whether a newer Magnetar or a cluster release built for the newer contract is needed. Update, or wait for that release, then resume. |
 | "Cluster release <v> cannot run on the installed Magnetar: it was built against PluginSdk <hash>, but Magnetar has <hash> …" | The release or Magnetar declares no PluginSdk contract, so the exact PluginSdk build has to match, and no published cluster release matches the installed Magnetar yet. Wait for a matching release, then resume. |
+| "Updating the Dedicated Server failed: SteamCMD failed updating the Dedicated Server (exit code <n>, 3 attempts). …" | SteamCMD could not update the managed DS, and setup would have frozen the old build. Quasar's log has SteamCMD's output. Fix the cause (network, disk space, missing 32-bit libraries) and resume, or set **Dedicated Server update on launch** to Skip to set up with the installed build. |
+| "Cluster release <v> cannot run on the installed Dedicated Server: it is built for Space Engineers <x>, but the Dedicated Server is <y>. …" | The cluster release was built for another game version. Update the DS (**Check Dedicated Server** on the Updates page) or wait for a release built for it, then resume. |
 | "The installed Magnetar release does not support managed plugin preparation. …" | Update Magnetar, then resume. No game server was started. |
 | "Magnetar preparation failed: …" | Magnetar's exporter failed, often a plugin that cannot build or has unsupported configuration. Read the message, fix the profile, resume. |
 | "Could not … from GitHub repository CometWorks/cluster (HTTP 404). …" | Missing release or no access. Check the token in **Updates → GitHub token**. 401, 403 and 429 have their own guidance in the message. |
@@ -221,24 +227,25 @@ Before the prepared-inputs checkpoint exists, resume also re-checks the PluginSd
 - `GET` and `PUT /api/v1/config-profiles/{profileId}/plugins` read and replace a profile's plugin selection, `[ { "pluginId", "displayName", "selectedVersion" } ]`, where an empty `selectedVersion` means the hub's current commit. Reading needs view access, changing needs configuration editing. A cluster runs the new selection only after **Stage profile changes** (`config-profile-preparation`) and **Apply pending update**.
 - `GET /api/v1/clusters/{id}/setup` returns the stored request and status.
 - `GET /api/v1/host-enrollment` lists enrollments with `connected`. `POST /api/v1/host-enrollment` registers `{ "id", "name", "address", "commandPort" }` (default 18400).
+- `DELETE /api/v1/host-enrollment/{host}` removes an unused remote enrollment and revokes its credential and outstanding commands. It requires security administration.
 - `POST /api/v1/host-enrollment/{host}/ticket` with `{ "quasarUrl" }` returns the enrollment command; `/ssh` takes `{ "quasarUrl", "ssh": { "address", "user", "port", "identityFile" } }`; `GET /api/v1/host-enrollment/{host}/manual?quasarUrl=…` downloads the manual package. All need security administration.
 
 ## Sources
-- `Quasar/Components/Pages/NewServerDialog.razor`
-- `Quasar/Services/ServerManagementActions.cs`
+- `Quasar.Client/Pages/NewServerDialog.razor`
+- `Quasar/Services/Plugins/QuasarFleetDashboardOperations.Editor.cs`
 - `Docs/ClusterGuidedSetupPlan.md`
 - `Docs/ClusterTerminology.md`
 - `Docs/Configuration.md`
 - `Docs/BuildingAndDevelopment.md`
-- `Quasar/Components/Pages/ClusterCreate.razor`
-- `Quasar/Components/Pages/ClusterDetail.razor`
-- `Quasar/Components/Pages/HostEnroll.razor`
-- `Quasar/Components/Pages/Hosts.razor`
-- `Quasar/Components/Shared/HostEnrollment.razor`
+- `Quasar.Client/Components/SetupCluster.razor`
+- `Quasar.Client/Pages/ClusterDetail.razor`
+- `Quasar.Client/Components/HostEnrollmentForm.razor`
+- `Quasar.Client/Components/HostMachines.razor`
+- `Quasar.Client/Components/RemoveHostEnrollment.razor`
 - `Quasar/Components/Layout/NavMenu.razor`
 - `Quasar/Services/ClusterApi.cs`
 - `Quasar/Services/ClusterSetupService.cs`
-- `Quasar/Services/QuasarDefaultPlugins.cs`
+- `Quasar.Client/Configs/QuasarDefaultPlugins.cs`
 - `Quasar/Services/ClusterConversionService.cs`
 - `Quasar/Services/ClusterWorldConverter.cs`
 - `Shared/ClusterDeployment/ClusterDeploymentFiles.cs`
@@ -254,5 +261,5 @@ Before the prepared-inputs checkpoint exists, resume also re-checks the PluginSd
 - `Quasar/Services/ClusterSteamClientLibrary.cs`
 - `Quasar/Services/ClusterWorkshopModStager.cs`
 - `Quasar/Program.cs`
-- `Quasar/Components/Shared/QuasarOperationLoader.razor`
-- `Quasar/Components/Shared/QuasarOperationLoader.razor.css`
+- `Quasar.Client/UiPlugins/QuasarOperationLoader.razor`
+- `Quasar/wwwroot/quasar-ui.css`

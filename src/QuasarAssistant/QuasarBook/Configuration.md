@@ -33,6 +33,8 @@ Files and folders in the data directory:
 | `dev-folders.json` | Magnetar plugin dev folders, see [Plugins](Plugins.md) |
 | `plugin-hubs.json` | Extra Magnetar plugin hubs, see [Plugins](Plugins.md#plugin-hubs) |
 | `known-players.json`, `known-player-settings.json` | Player list data |
+| `player-links.json` | Browser-authenticated Steam/Discord links and legacy links awaiting reauthentication, see [Player authentication](AccessControl.md#player-authentication) |
+| `player-access.json` | Access policies and server authorizations; browser linking uses auth.se-servers.net |
 | `PushNotifications.json` | Browser push subscriptions |
 | `Magnetars/<server>/` | One folder per server: `server.json`, `DedicatedServer/`, `Magnetar/`, `History/`, `analytics.jsonl` |
 | `ConfigProfiles/`, `WorldTemplates/` | Config profiles and world templates, see [Config profiles](ConfigProfiles.md) |
@@ -128,7 +130,7 @@ Port `8080` is also the Space Engineers DS Remote API default. Quasar sets each 
 
 ### Headless mode
 
-Headless mode runs the supervisor, background jobs, HTTP APIs and the agent socket `/ws/agent`, but no web UI, UI plugins or branding assets, and no `/login`. `GET /` returns a small JSON document. Server definitions, profiles and templates are the same in both modes, so you can switch back and forth.
+Headless mode runs the supervisor, background jobs, HTTP APIs and the agent socket `/ws/agent`, but no administrator UI, UI plugins or branding assets. Steam `/login` and the bot’s `/authorize` command remain available. `GET /` returns a small JSON document. Server definitions, profiles and templates are the same in both modes, so you can switch back and forth.
 
 Start it with `Quasar serve --headless`, with `QUASAR_HEADLESS=true`, or with `Quasar:Headless: true` in `appsettings.json`. `--headless` becomes the command-line setting `--Quasar:Headless=true`, so `QUASAR_HEADLESS` wins over it; `--no-headless` and `--headless=<true|false>` also work. For a service, set the key in `appsettings.json`, because the service command line is fixed.
 
@@ -199,6 +201,7 @@ Magnetar and DS updates are on [Updates](Updates.md).
 | `Quasar:Updates:*` (`Enabled`, `Owner`, `Repository`, `IncludePrerelease`, `AutoStageWebUpdates`, `AutoApplyUpdates`, `AutoUpdateUiPlugins`, `CheckIntervalSeconds`, `LinuxPackageAssetName`, `WindowsPackageAssetName`) | [Updates](Updates.md) |
 | `Quasar:BackupDirectory`, `QUASAR_BACKUP_DIR` | [Backups](Backups.md) |
 | `Quasar:Analytics:RetentionDays`, `QUASAR_ANALYTICS_RETENTION_DAYS` (30, 45, 60 or 90; other values fall back to 30) | [Monitoring](Monitoring.md) |
+| `Quasar:Analytics:PluginStatsRawRetentionHours` (48), `Quasar:Analytics:PluginStatsMinuteRetentionDays` (7) | [Monitoring](Monitoring.md#history-and-retention) |
 | `Quasar:Diagnostics:*`, `QUASAR_DIAGNOSTICS_DIRECTORY`, `Quasar:ServerList:*` | [Diagnostics](Diagnostics.md) |
 | `Quasar:Plugins:*`, `QUASAR_SAFE_MODE`, `QUASAR_DISABLE_UI_PLUGINS`, `QUASAR_UI_PLUGIN_DIRS` | [UI plugins](UiPlugins.md) |
 | `Quasar:ClusterCatalogPath`, `Quasar:ClusterDependencies:*` | [Clusters](Clusters.md) |
@@ -225,6 +228,7 @@ Short `QUASAR_*` variables for admins. Each wins over the matching `appsettings.
 | `QUASAR_CONSOLE_LOGGING` | `true` or `1` also writes the log to the console |
 | `QUASAR_BACKUP_DIR` | `Quasar:BackupDirectory` |
 | `QUASAR_ANALYTICS_RETENTION_DAYS` | `Quasar:Analytics:RetentionDays` |
+| `QUASAR_PLUGIN_STATS_RAW_RETENTION_HOURS`, `QUASAR_PLUGIN_STATS_MINUTE_RETENTION_DAYS` | `Quasar:Analytics:PluginStatsRawRetentionHours`, `Quasar:Analytics:PluginStatsMinuteRetentionDays` |
 | `QUASAR_DIAGNOSTICS_DIRECTORY` | `Quasar:Diagnostics:StorageDirectory` |
 | `QUASAR_UPDATES_ENABLED`, `QUASAR_UPDATES_OWNER`, `QUASAR_UPDATES_REPOSITORY`, `QUASAR_UPDATES_INCLUDE_PRERELEASE`, `QUASAR_UPDATES_AUTO_STAGE_WEB`, `QUASAR_UPDATES_AUTO_APPLY`, `QUASAR_UPDATES_AUTO_UPDATE_UI_PLUGINS`, `QUASAR_UPDATES_CHECK_INTERVAL_SECONDS`, `QUASAR_UPDATES_LINUX_PACKAGE_ASSET`, `QUASAR_UPDATES_WINDOWS_PACKAGE_ASSET` | `Quasar:Updates` keys |
 | `QUASAR_AGENT_*` | Agent keys in [Shutdown and agent behavior](#shutdown-and-agent-behavior) |
@@ -337,7 +341,7 @@ Cluster commands are described on [Clusters](Clusters.md); tokens on [Access con
 - `Quasar/Services/ServerList/ServerListOptions.cs`
 - `Quasar/Services/Auth/QuasarAuthSettingsService.cs`
 - `Quasar/Services/Discord/DiscordOptionsCatalog.cs`
-- `Quasar/Components/Pages/Security.razor`
+- `Quasar.Client/Administration/SecurityPage.razor`
 - `Quasar.Agent/AgentOptions.cs`
 - `Quasar.Bootstrap/UpdateCli.cs`
 - `Quasar.Bootstrap/ClusterCli.cs`
@@ -350,3 +354,7 @@ Cluster commands are described on [Clusters](Clusters.md); tokens on [Access con
 - `docker-compose.yml`
 - `.env.example`
 - `Shared/Updates/BootstrapUpdateSupport.cs`
+- `Quasar/Services/Players/QuasarPlayerLinks.cs`
+
+- `Docs/PlayerAuthentication.md`
+- `Quasar/Services/Players/PlayerAccessCatalog.cs`

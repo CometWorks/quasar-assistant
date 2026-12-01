@@ -32,6 +32,16 @@ access for co-located and nested data. On failure it prints owner/protection/SDD
 and service paths/accounts, without credentials. Linux syntax checks cannot prove
 Windows ACL or SCM behavior.
 
+For an update stuck at Ready with `Service executable/action or execution account
+differs from the installation metadata`, compare the commands shown by `sc.exe qc
+Quasar` and `sc.exe qc QuasarUpdater` with the installation record. Current
+verification accepts missing quotes only around paths without whitespace. Older
+releases can reject those equivalent commands. Install the current complete package
+with the existing paths and service names to update both binaries; use
+`-RepairSupervision` when those binaries are already current. Keep all data and
+metadata. Spaced executable paths must be quoted, and real path, argument or account
+mismatches still fail. See [native service checks](Updates.md#native-service-checks).
+
 ## Where the logs are
 
 `<data dir>` below is the Quasar data directory, for example `~/.local/share/Quasar` on Linux, `%ProgramData%\Quasar` for a new Windows service installation, `/data` in Docker (`./quasar-data` on the host). See [Changing the data directory](#changing-the-data-directory) for how Quasar finds it, and [Configuration](Configuration.md#where-files-live).
@@ -148,6 +158,12 @@ Update Quasar and restart the server through the normal saved-world maintenance
 flow to load the matching agent. Existing clusters also need to stage and apply
 the bundled agent as described in [Cluster hosts](ClusterHosts.md).
 
+## BuildInfo reports a leaked PlayerDied callback
+
+Older agents attach `Quasar.Agent.AdminPlugin.OnPlayerDied` to the global `MyVisualScriptLogicProvider.PlayerDied` delegate during plugin startup, before mods load. BuildInfo can report this as a leaked callback even though the plugin removes it when disposed. The warning alone does not mean another mod overwrote the event.
+
+Update Quasar and restart the affected game server so it loads the new agent DLL. Current agents use the session's native player-death event and per-character fallbacks, and detach them when the session changes or the plugin unloads. Updating or restarting only the Quasar web worker does not replace the agent already loaded by a game server. If the warning still names this callback, check for an old agent DLL in that server's Magnetar `Local` folder.
+
 ## Port collisions
 
 | Symptom | Cause and fix |
@@ -196,13 +212,23 @@ UI plugins also need a .NET 10 SDK; see [UI plugins](UiPlugins.md#net-10-sdk).
 - The shipped `Quasar:Host` is `0.0.0.0` (all interfaces) on port `8080`. If it is `127.0.0.1`, only local browsers can connect. Remote access also needs a firewall rule for the TCP port.
 - Quasar exits at once with "Quasar 1.5 and later require a completed Quasar 1.4.1 migration first. ...": see [Self-update failures](#self-update-failures).
 - "Cannot read this installation: ...": Quasar can't read `service-installation.json` or the protected file it points to. Run the command as the service account or from an elevated Windows shell, or repair the installation with its installer.
+- Permission denied on `Updates/operation.json`: Quasar stops because it can't read its update state. For Linux ownership repair, see [When an update fails](Updates.md#when-an-update-fails).
 - A UI plugin breaks the web UI: start in safe boot by creating `ui-plugins.safe-mode` in the data directory, then restart Quasar. Quasar no longer turns safe boot on by itself after repeated start failures. See [UI plugins](UiPlugins.md#safe-boot).
-- Quasar defaults to private LAN HTTP mode. If `Quasar:Auth:RequireHttpsForPublicAccess=true`, remote plain-HTTP requests return HTTP 400. Use that setting with an HTTPS reverse proxy that sends trusted `X-Forwarded-For`, `X-Forwarded-Host`, and `X-Forwarded-Proto` headers; loopback HTTP remains available for local checks. See [Access control](AccessControl.md#behind-a-reverse-proxy).
+- Public HTTP requests return HTTP 400. Use the HTTPS reverse proxy and configure trusted forwarding. LAN clients can use HTTP, including when Steam sign-in is required. See [Access control](AccessControl.md#behind-a-reverse-proxy).
 - `Quasar authentication can be disabled only on loopback listeners.` means `Auth:Enabled=false` was combined with a public `Quasar:Host`, `QUASAR_WEB_HOST`, or `ASPNETCORE_URLS` binding. Restore authentication or bind every listener to localhost/`127.0.0.1`/`::1`.
 
-### "Rejoining the server..."
+### Dashboard startup and transport
 
-The UI keeps a live connection to Quasar. When it drops, a dialog shows "Rejoining the server...", then "Rejoin failed... trying again in N seconds.", then "Failed to rejoin. Please retry or reload the page." with **Retry**. This is expected for a few seconds after a Quasar update or restart, because the Quasar process changes. A restart started from this browser shows its own progress panel (request, stop, health check, reload) instead of the dialog. If it never reconnects, reload the page and check that Quasar is still up.
+The initial loading bar tracks the browser runtime download. If startup fails,
+use **Reload dashboard** and sign in again if prompted. On hosted dashboards the connection
+indicator can show **Using tunnel** while the panel is fully interactive.
+A successful direct peer changes the indicator to **Connected directly**.
+On older builds, a successful SDK resource GET can be followed by a DELETE with
+status 404 for the same URL. The read completed and Quasar had already released
+the resource. If the panel itself shows **Panel temporarily unavailable**, check
+the hosted connection status in [Hosted access](HostedPanel.md).
+If a connection drops during an upload or another write, check its result
+before starting it again.
 
 ## Sign-in problems
 
@@ -265,7 +291,6 @@ Each server's agent connects to the Quasar that launched it, because that Quasar
 ## Sources
 - `Docs/SecurityUpgradeDIS0042.md`
 - `Docs/StateMachines/AgentConnection.md`
-- `Docs/StateMachines/BlazorReconnect.md`
 - `Docs/StateMachines/DedicatedServerLifecycle.md`
 - `Docs/Configuration.md`
 - `Docs/Docker.md`
@@ -279,18 +304,23 @@ Each server's agent connects to the Quasar that launched it, because that Quasar
 - `Quasar/Services/QuasarLoggingConfigurator.cs`
 - `Quasar/Services/WebServiceOptions.cs`
 - `Quasar/Services/DedicatedServerSupervisor.cs`
-- `Quasar/Services/ServerManagementActions.cs`
+- `Quasar/Services/Plugins/QuasarFleetDashboardOperations.Editor.cs`
 - `Quasar/Services/DedicatedServerRuntimePreparer.cs`
 - `Quasar/Services/ManagedRuntimeWarmupService.cs`
 - `Quasar/Services/Auth/QuasarAuthOptions.cs`
 - `Quasar/Services/Auth/PublicAccessSecurity.cs`
 - `Quasar/Models/DedicatedServerDefinition.cs`
-- `Quasar/Components/Pages/ServerConsoleDialog.razor`
-- `Quasar/Components/Pages/ServerEditorDialog.razor`
-- `Quasar/Components/Dashboard/ServerCard.razor`
-- `Quasar/Components/Layout/ReconnectModal.razor`
-- `Quasar/Components/Layout/ReconnectModal.razor.js`
+- `Quasar.Client/Pages/ServerConsoleDialog.razor`
+- `Quasar.Client/Components/FleetServerEditor.razor`
+- `Quasar/Services/Plugins/QuasarFleetDashboardOperations.cs`
+- `Quasar/Components/App.razor`
+- `Quasar/wwwroot/_quasar/sdk/v1/boot.js`
+- `Quasar/wwwroot/_quasar/sdk/v1/client.js`
+- `Quasar/wwwroot/_quasar/sdk/v1/dashboard.js`
+- `Quasar/Services/Plugins/QuasarSdkEndpoints.cs`
+- `Quasar/Services/WebServiceProbeEndpoints.cs`
 - `Quasar.Agent/AgentConnection.cs`
+- `Quasar.Agent/AdminPlugin.cs`
 - `Quasar/Services/AgentSocketHandler.cs`
 - `Magnetar.Protocol/Transport/AgentMessageLimits.cs`
 - `Quasar.Agent/WebServiceLocator.cs`
@@ -299,7 +329,7 @@ Each server's agent connects to the Quasar that launched it, because that Quasar
 - `Quasar/Services/QuasarShutdownService.cs`
 - `Quasar/Services/ClusterCommandService.cs`
 - `Quasar/Services/ClusterReconciler.cs`
-- `Quasar/Components/Shared/QuasarOperationLoader.razor`
+- `Quasar.Client/UiPlugins/QuasarOperationLoader.razor`
 - `Docs/QuasarUpdates.md`
 - `Quasar.Updater/QuasarUpdater.cs`
 - `Shared/Updates/GitHubUpdateTokenReader.cs`
@@ -316,7 +346,7 @@ Each server's agent connects to the Quasar that launched it, because that Quasar
 - `Shared/Diagnostics/LinuxLimits.cs`
 - `Quasar/Services/ManagedDedicatedServerRuntimeResolver.cs`
 - `Quasar/Services/QuasarApplicationEntry.cs`
-- `Quasar/Components/Layout/QuasarControlDialog.razor`
+- `Quasar.Client/Layout/QuasarControlDialog.razor`
 - `Quasar/wwwroot/quasar-configs.js`
 - `Quasar/Services/Plugins/QuasarUiPluginCatalog.cs`
 - `Tests/Updates/service_unit_config.py`

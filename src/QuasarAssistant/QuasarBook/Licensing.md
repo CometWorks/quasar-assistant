@@ -4,15 +4,27 @@ Copyright (c) 2026 CometWorks (https://github.com/CometWorks).
 
 Quasar's current distribution uses the GNU Affero General Public License version
 3 only, identified as `AGPL-3.0-only`. You can run it, including commercially,
-without a license fee or registration.
+without a license fee or registration. Your own plugins can stay closed when
+they use the interfaces listed in the matching release's `LICENSING.md`.
+The guide also lists the MIT SDKs and contracts. See `EXCEPTION.md` for details.
+
+We welcome fixes and improvements to Quasar and Agent. Contributing upstream
+is optional and does not replace required source sharing.
+
+## Alternative licensing
+
+Contact CometWorks if you need different terms, including keeping core changes
+private. Availability, scope, fees and source obligations are agreed case by case
+in writing. Asking does not change your current obligations. Independent plugins
+that meet the exception do not need a paid alternative license.
 
 ## Previous MIT distribution
 
 The transition is dated 1 November 2026. The frozen MIT snapshot is preserved by
 the tag https://github.com/CometWorks/quasar/tree/refs/tags/archive/mit at commit
 `80eddddb51d034517ffe699c09ff7e84f00b0021`. Code already received under MIT keeps
-those permissions. The current distribution uses AGPL; the retained original
-MIT notice does not make it dual-licensed.
+those permissions. The implementation uses AGPL with the extension exception;
+the retained original MIT notice does not make the whole distribution dual-licensed.
 
 ## Modified hosted versions and redistribution
 
@@ -24,8 +36,8 @@ including your changes.
 
 Binary and container redistribution must also meet AGPL section 6's
 Corresponding Source requirements. Keep the license, copyright and warranty
-notices. The build copies `LICENSE`, `NOTICE` and `LICENSING.md` next to the
-binaries of every project, so the complete platform packages include them.
+notices. The build copies `LICENSE`, `LICENSE.MIT`, `NOTICE`, `LICENSING.md` and `EXCEPTION.md`
+next to the binaries, so the complete platform packages include them.
 The symbols archives, which are CI build artifacts and not release assets,
 include them too. The Docker image carries them in `/opt/quasar`. Official source is available from
 the matching release tag and source archives at
@@ -34,18 +46,20 @@ exact commit in `manifest.json`. Keep any source you must supply yourself,
 since release cleanup removes older releases.
 
 Read the full license and transition guidance at
-https://github.com/CometWorks/quasar/blob/main/Docs/Licensing.md. Separately
+https://github.com/CometWorks/quasar/blob/main/LICENSING.md. Separately
 licensed components, Space Engineers, Magnetar and downloaded plugins keep
 their own terms.
 
 ## Sources
 - `LICENSE`
+- `LICENSE.MIT`
 - `NOTICE`
-- `Docs/Licensing.md`
+- `LICENSING.md`
+- `EXCEPTION.md`
 - `Directory.Build.props`
 - `scripts/package-linux-release.sh`
 - `scripts/package-windows-release.ps1`
 - `scripts/package-symbols.py`
 - `Dockerfile`
-- `Quasar/Components/Layout/MainLayout.razor`
+- `Quasar/Components/Layout/WasmPageLayout.razor`
 - `.github/workflows/release.yml`

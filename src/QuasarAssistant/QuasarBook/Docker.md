@@ -62,7 +62,7 @@ Compose refuses to start with `Set QUASAR_ADMIN_STEAM_ID in .env` when that vari
 | `Quasar__Diagnostics__UploadToken` | empty | Installation upload token |
 | `QUASAR_UPDATES_AUTO_APPLY`, `QUASAR_UPDATES_AUTO_UPDATE_UI_PLUGINS` | commented out | Opt-in automatic updates. See [Updates](Updates.md). |
 
-Any other Quasar setting works too: either a documented `QUASAR_*` variable or the .NET form with double underscores. Quasar defaults to private LAN HTTP mode; set `QUASAR__AUTH__REQUIREHTTPSFORPUBLICACCESS=true` before public reverse-proxy exposure. Direct LAN clients remain trusted while correctly forwarded public clients use HTTPS and sign in. Environment variables override `appsettings.json`. To use JSON instead, create `quasar-data/appsettings.json`. See [Configuration](Configuration.md). Keep `.env` out of version control when it holds secrets.
+Any other Quasar setting works too: either a documented `QUASAR_*` variable or the .NET form with double underscores. Public clients require HTTPS. LAN clients may use HTTP with Steam sign-in or the configured bypass. Environment variables override `appsettings.json`. To use JSON instead, create `quasar-data/appsettings.json`. See [Configuration](Configuration.md). Keep `.env` out of version control when it holds secrets.
 
 ### Variables fixed by the image
 
@@ -175,8 +175,8 @@ docker build --build-arg QUASAR_VERSION=1.1.0.31 -t quasar:1.1.0.31 .
 - `Quasar/Services/Auth/RbacConfigCatalog.cs`
 - `Quasar/Services/DedicatedServerSupervisor.cs`
 - `Quasar/Services/DedicatedServerRuntimePreparer.cs`
-- `Quasar/Services/ServerManagementActions.cs`
-- `Quasar/Components/Layout/QuasarControlDialog.razor`
+- `Quasar/Services/Plugins/QuasarFleetDashboardOperations.Editor.cs`
+- `Quasar.Client/Layout/QuasarControlDialog.razor`
 - `Magnetar.Protocol/Runtime/MagnetarPaths.cs`
 - `scripts/package-linux-release.sh`
 - `Quasar/Services/QuasarApplicationEntry.cs`

@@ -5,14 +5,14 @@ This page covers what Quasar records about its own errors and crashes, the conse
 ## Overview
 
 - Quasar always captures its own errors and process crashes locally. Capture does not depend on consent.
-- Nothing is uploaded until an admin gives diagnostic consent. All choices are off by default.
+- Diagnostic reports are uploaded only after diagnostic consent. Public listings have their own saved publish selections and do not depend on that consent. All choices are off by default.
 - Quasar is the only process that talks to the diagnostics backoffice. Enrolled [Quasar.Host](ClusterHosts.md) machines hand their encrypted reports to Quasar over their existing authenticated connection, and Quasar uploads them.
 - The default backoffice is `https://log.se-servers.net/`, run by CometWorks.
 - Reports are encrypted on the machine that captured them with the backoffice's public key. Quasar cannot decrypt them.
 
 ## Consent choices
 
-Consent lives in the **Data Handling Consent** section of **Security** (`/settings/security`, needs the security management permission, see [Access control](AccessControl.md)). The **Dashboard** also shows a **Data Handling Consent** prompt with YES and NO buttons while no decision is stored, or while statistics consent is on but diagnostic reports are off.
+Consent lives in the **Data Handling Consent** section of **Security** (`/settings/security`, needs the security management permission, see [Access control](AccessControl.md)). The **Dashboard** also shows a **Data Handling Consent** prompt with YES and NO buttons until an operator saves a statistics choice. A statistics-only choice dismisses the prompt.
 
 The Dashboard prompt keeps its text and buttons inside the standard panel padding;
 the buttons wrap below the text when space is limited.
@@ -22,15 +22,15 @@ the buttons wrap below the text when space is limited.
 | **YES** / **NO** buttons | no choice | YES turns on plugin usage statistics and diagnostic reports, and starts automatic enrollment with the backoffice. It does not turn on crash dumps or listings. NO turns off statistics, diagnostic reports and crash dumps. |
 | **Send diagnostic reports** switch | off | Encrypted error reports and batched application logs from Quasar and all enrolled hosts. |
 | **Include crash dumps** switch | off | Process memory dumps attached to crash reports. Only available while diagnostic reports are on. |
-| **Show configured servers on se-servers.net** switch | off | Public server listing. See [Server listing](#server-listing-on-se-serversnet). |
+| **Publish this server** on Listings | off for new servers | Per-server public listing. Select and save to opt in; there is no global listing switch. See [Server listing](#server-listing-on-se-serversnet). |
 
-The status chip next to the heading shows `YES`, `NO`, `Logging consent required` (statistics on, reports off) or `No choice stored`.
+The status chip shows the saved combination of statistics and reports, or **No choice stored**. Expand **What gets sent and stored** for delivery, retention and the consent file path.
 
 ### Plugin usage statistics
 
 The statistics choice goes to Magnetar when a server starts. Quasar adds `-consent accept` or `-consent deny` to the Magnetar launch arguments (Magnetar older than 2.3.3.0 gets `-consent` or `-noconsent`). No stored decision counts as deny. Quasar removes any `-consent`, `-noconsent` or `-withdraw-consent` that an admin put into the server's own launch arguments, so the Security page is the only place to set it.
 
-Running servers keep their current statistics setting until they restart. The UI says: "Running servers keep their current Magnetar consent state until they are restarted."
+Running servers keep their current statistics setting until they restart.
 
 ### What turning a choice off does
 
@@ -97,7 +97,7 @@ Details:
 - Each Quasar run keeps at most 256 incident files and accepts at most 32 ordinary error reports per minute. Fatal exceptions bypass the limit. Messages are truncated (8,192 characters for the message, 32,768 for the exception text).
 - Reports contain error details, recent logs, software versions, and host, cluster and server identifiers. Logs can contain player names, chat and other private data. Crash dumps can contain process memory, credentials, player data and world content.
 - Log batches from all running processes are delivered every ten minutes. The first batch after startup or after a new consent goes out right away. Error and crash reports go out on every poll.
-- Quasar records its own process as a run too, with its fatal exceptions and a fatal exit. Since 1.5 Quasar runs as the service itself rather than under a launcher, so nothing starts it with the dump settings below and its own crashes leave no CoreCLR dump.
+- Quasar records its own process as a run too, with its fatal exceptions and a fatal exit. Since 1.5 Quasar runs as the service itself rather than under a launcher, so nothing starts it with the dump settings below and its own crashes leave no CoreCLR dump. A fatal report covers the exit too. The collector sends a separate exit report if it carries native crash context or a dump. Unexplained exits still report.
 - Crash dumps: .NET processes that Quasar or a Host starts get a full CoreCLR dump in their run folder. On Linux, native crashes are imported from systemd-coredump (`coredumpctl`) when it is installed and readable by the service account. On Windows x64, the process that starts a server or node attaches a crash monitor that writes a minidump on an unhandled exception. Quasar does not change system-wide core dump or Windows Error Reporting settings. Dumps over 2 GiB stay local and the report says so.
 
 ## Upload and queues
@@ -112,7 +112,7 @@ Details:
 | --- | --- |
 | Quasar outbound queue (`outbound/`) | 128 reports, 8 GiB, 7 days |
 | Sealed reports waiting on a machine (`incoming/`) | 256 reports, 8 GiB, 7 days. Log batches can fill at most 192 of the 256 slots so incidents always have room. |
-| Finished process runs (`runs/`) | Kept 7 days, cleanup target 8 GiB. A running process keeps its run folder until it exits. |
+| Finished process runs (`runs/`) | Kept 7 days, cleanup target 8 GiB. A running process keeps its run folder until it exits. The 3 newest heap dumps (`heap-*.dmp`) are kept on top of the 8 GiB for those 7 days, whatever their size, unless the disk has less than 16 GiB free. |
 
 Collection pauses when free disk space on the storage drive is less than the estimated archive size plus 1 GiB.
 
@@ -124,7 +124,7 @@ After diagnostic consent, Quasar enrolls itself automatically. No token or insta
 - `Diagnostics/machine-key.pem` is a 3072-bit RSA private key that Quasar creates on first enrollment. It never leaves the machine. The backoffice binds the installation ID to this key.
 - `Diagnostics/policy.json` holds the current consent lease for the local collector.
 
-Keep the whole `Diagnostics` folder (and `ServerList/epoch`, see below) when moving or upgrading Quasar. [Configuration backups](Backups.md) include `data-handling-consent.json` and `server-list.json` but not the `Diagnostics` or `ServerList` folders.
+Keep the whole `Diagnostics` folder (and the separate `ServerList/identity.json` and `ServerList/epoch`, see below) when moving or upgrading Quasar. [Configuration backups](Backups.md) include `data-handling-consent.json` and `server-list.json` but not the `Diagnostics` or `ServerList` folders.
 
 ## Settings
 
@@ -172,46 +172,50 @@ Before a Host kills a cluster node for hanging, it collects evidence. That happe
 
 ## Server listing on se-servers.net
 
-Quasar can publish standalone Magnetar servers and clusters to the public server directory at se-servers.net. The listing goes through the diagnostics backoffice, which forwards signed listing updates to the website.
+Quasar publishes standalone Magnetar servers and clusters directly to se-servers.net. Each update is signed by this installation's own machine key. There is no backoffice challenge, diagnostics enrollment or log-attestation step.
 
 ### Requirements
 
-All of these must be true before anything is published:
+1. Select and save **Publish this server** on Listings.
+2. Add at least one explicit Steam Admin mapping in Security, using a 17-digit SteamID64.
+3. Configure the public hostname/IP and game port on the selected source.
 
-1. **Send diagnostic reports** is on (Security). Statistics consent is not required.
-2. **Show configured servers on se-servers.net** is on. The switch is on both the Security page and the Listings page.
-3. At least one Steam role mapping with the Admin role exists in Security. The SteamID must be a 17-digit SteamID64.
-4. The server is selected on the Listings page with a public hostname or IP.
-5. The backoffice has received current, consented Quasar logs. Quasar asks the backoffice for a challenge first and sends no server details or admin identities until the backoffice confirms recent log delivery. No crash or memory dump is needed.
-
-If any of 1 to 3 is missing, Quasar sends a withdrawal instead.
+Data-handling consent, diagnostic reports and crash dumps are independent. Turning them off does not hide listings. Removing the last Steam admin or deselecting every server sends a withdrawal.
 
 ### Configure listings
 
 1. Open **Listings** in the main navigation (`/settings/server-list`). The page is titled **Server listing**. Viewing needs the view permission; saving needs the security management permission.
 2. The page lists every standalone server and cluster. Names and game ports are pre-filled from the server's in-game name and server port. For a cluster, the port comes from its deployed Steam gateway configuration, or 28000 if that is unknown.
 3. For each server to publish, tick **Publish this server**, check **Public server name** (max 128 characters), enter **Public hostname or IP address** (no scheme, no port) and confirm **Public game port**. For a cluster use the Steam gateway address and port, not the Cluster Registry admin endpoint.
-4. Click **Save listings**. Changes apply without a restart. The page says delivery may take up to two minutes.
+4. Click **Save listings**. This records publication consent for the selected servers. Changes apply without a restart.
 
-The page refreshes automatically as servers, clusters, saved settings, consent or Steam-admin mappings change. Source changes preserve unsaved edits. If another session saves settings while you have edits, a warning preserves your draft and blocks saving over the newer settings. Choose **Discard edits** in that warning to load the latest settings. There is no Reload button. **Save listings** sits in a separate action bar below the cards.
+The page refreshes automatically as servers, clusters, saved settings or Steam-admin mappings change. Source changes preserve unsaved edits. If another session saves settings while you have edits, a warning preserves your draft and blocks saving over the newer settings. Choose **Discard edits** in that warning to load the latest settings. There is no Reload button. **Save listings** sits in a rounded, bordered action panel below the cards, aligned with the listing grid.
 
 Unticking a server removes it from the next publication. Unticking all servers withdraws the installation's listings. Names, addresses and listing IDs stay saved.
 
-The page warns when diagnostic consent or a Steam admin mapping is missing, and when a saved source no longer exists ("This source no longer exists. Its listing will be omitted from publication.").
+An earlier global `Enabled=false` keeps servers unselected until selected and saved again. The old data-handling `listingGranted` flag is ignored. Saving a publish selection does not change diagnostic or statistics consent.
+
+The page warns about missing Steam admin mappings, invalid settings and sources that no longer exist. Diagnostic consent is not a publication requirement.
 
 ### What is public
 
 - Public: listing name, public host and port, observation time, running state, players online, max players, and simulation speed (capped at 1.00).
-- Clusters: connected client count from the gateway, online and total node counts, gateway phase and health, partition and handover counts, and per-node role, state and quarantined partition count. Nodes appear as `Node 1`, `Node 2` and so on. Max players and sim speed are not sent for clusters.
-- Private (sent to the backoffice, not public): the Steam admin SteamIDs. They let those admins edit the listing description on se-servers.net. Quasar roles other than Steam Admin mappings give no rights on the website.
+- Clusters: connected client count from the gateway, max players from the active deployment's admission limit, and average sim speed across fresh active simulation-node readings. World Authority, hot spares and idle nodes are excluded from the average. Also includes online and total node counts, gateway phase and health, partition and handover counts, and per-node role, state and quarantined partition count. Nodes appear as `Node 1`, `Node 2` and so on.
+- Private (sent to the directory, excluded from public responses): the Steam admin SteamIDs. They let those admins edit the listing description on se-servers.net. Quasar roles other than Steam Admin mappings give no rights on the website.
 
-A standalone server's statistics are sent only when exactly one connected agent reports it and the snapshot is at most 60 seconds old. Otherwise the listing shows unknown values.
+A standalone server's statistics are sent only when exactly one connected agent reports it and the snapshot is at most 60 seconds old. Disconnected agents from earlier server processes do not count as duplicates. A server restart therefore keeps live reporting working once the new agent connects and sends a fresh snapshot. Missing, stale or multiple connected agents leave the listing's values unknown.
+
+For clusters, max players stays unknown if the active deployment's saved specification is unavailable or invalid, or the gateway reports a different deployment revision. Editing a profile or staging an update does not change the public limit before activation. Sim speed excludes stale, disconnected, ambiguous and invalid readings and stays unknown if no eligible node reports. Node readings must match the gateway's current node identity and epoch, with fresh snapshots and leases. The observation time includes the oldest contributing snapshot so older readings expire normally.
 
 ### Publication timing and withdrawal
 
-- Quasar publishes every minute, and immediately after a change to listing settings, consent, role mappings, servers or clusters.
-- Turning off the listing switch, turning off diagnostic reports, or removing the last Steam admin mapping makes Quasar send a withdrawal on the next cycle, which runs immediately.
+- Quasar publishes every minute, and immediately after a change to listing settings, role mappings, servers or clusters.
+- Deselecting all servers and saving, or removing the last Steam admin mapping makes Quasar send a withdrawal on the next cycle, which runs immediately.
 - Each publication carries an increasing epoch and sequence number. Quasar stores the epoch in `ServerList/epoch` and raises it at every start, so a delayed older update never overwrites a newer one. Do not run two Quasar instances over the same data directory.
+- The website expires listings three minutes after the last signed update. Observed live statistics expire separately after 60 seconds.
+- Keep the private `ServerList/identity.json` with `ServerList/epoch`. The identity file stores this publisher's ID and machine key atomically. Fresh publishers need no diagnostics files. Existing diagnostic ID/key pairs are adopted locally once to preserve old listing IDs.
+- Deploy the direct website receiver first and import existing publisher public-key fingerprints as described in `Docs/ServerList.md`. This preserves ownership, edited pages and votes. Old backoffice snapshots cannot overwrite publishers after they switch.
+
 
 ### Listing settings file
 
@@ -238,19 +242,20 @@ The Listings page saves to `server-list.json` in the Quasar data directory. Whil
 - `ListingId` is optional. Without it, Quasar derives a stable ID from the installation ID, kind and unique name. Keep an existing `ListingId` to keep the page's edited description and votes.
 - Up to 100 listings. `PublicHost` cannot be `localhost`, `0.0.0.0`, `::` or a loopback IP.
 - `DirectoryUrl` and `InstallationToken` are ignored.
-- The listing switch in Security is still required.
+- Selecting **Publish this server** and saving is sufficient. Headless configuration uses `Enabled` and the selected `Listings`; no data-handling flag is required.
 
 After the first save in the UI, `server-list.json` wins over `appsettings.json`. Restart Quasar after restoring `server-list.json` from a backup or editing it by hand.
 
 ## Common problems
 
+- **`Failed to bind to address ...: address already in use.`** Another process is using the configured port. Stop that process or change Quasar's listening address/port. Quasar still fails startup and keeps the error in local logs and diagnostic files. The collector excludes this failure and its matching fatal-exit incident from exception uploads. Ordinary diagnostic log batches continue, so their console text can still include the error. Other bind errors and unrelated crashes still report normally. Archives already sealed by an older version remain queued.
 - **The Listings page says "Saved listing settings could not be loaded. Publishing is disabled until you save valid settings."** `server-list.json` is unreadable or invalid. Quasar does not fall back to `appsettings.json`. Fix the entries on the page and save.
 - **"Listing settings changed in another session."** Someone else saved in the meantime. The page keeps your edits but blocks saving. Click **Discard edits** to load the latest settings, then redo the edit.
 - **"Invalid server list identity, source, name or public join address."** A selected listing has an empty name, a name over 128 characters, a port outside 1 to 65535, or a host that is not a valid hostname or IP, or is localhost or loopback.
 - **"You no longer have permission to manage server listings."** The signed-in account lacks the security management permission.
-- **The server is selected but not on se-servers.net.** Check the four requirements above. Quasar log delivery must be working, so check the log for `Diagnostic uplink retry pending`, `Diagnostic key unavailable` and `Server list update deferred` warnings.
+- **The server is selected but not on se-servers.net.** Check the three requirements above and `Server list update deferred` warnings. HTTP 403 for a migrated installation usually means its trusted publisher key has not been imported on the directory. HTTP 409 means stale ordering state. Keep the identity and restore current state; diagnostic delivery is unrelated.
 - **Log warnings `Diagnostic report from Host {HostId} will retry` or `Diagnostic transfer from Host {HostId} will retry`.** Quasar could not fetch reports from that host. They stay on the host and Quasar retries on the next poll.
-- **`Diagnostics identity changed; restart to re-enroll.`** The `Diagnostics/installation-id` file changed while Quasar was running. Restart Quasar.
+- **`Invalid publisher identity.`** The private `ServerList/identity.json` is invalid. Restore its matching backup instead of creating a different owner.
 
 ## Sources
 - `Docs/DiagnosticsUplink.md`
@@ -265,16 +270,21 @@ After the first save in the UI, `server-list.json` wins over `appsettings.json`.
 - `Quasar/Services/ServerList/ServerListProtocol.cs`
 - `Quasar/Services/ServerList/ServerListPublisher.cs`
 - `Quasar/Services/ServerList/ServerListSettingsCatalog.cs`
+- `Quasar/Services/ClusterOverview.cs`
+- `Quasar/Services/ClusterFleetService.cs`
 - `Quasar/Services/Backup/QuasarBackupService.cs`
 - `Quasar/Program.cs`
-- `Quasar/Components/Pages/Security.razor`
-- `Quasar/Components/Pages/ServerListing.razor`
-- `Quasar/Components/Pages/Home.razor`
+- `Quasar.Client/Administration/SecurityPage.razor`
+- `Quasar.Client/Components/DataHandlingConsentSummary.razor`
+- `Quasar/Services/Plugins/QuasarFleetDashboardOperations.cs`
+- `Quasar.Client/Administration/ListingPage.razor`
+- `Quasar.Client/Pages/Home.razor`
 - `Quasar/Components/Layout/NavMenu.razor`
 - `Quasar.Host/Program.cs`
 - `Quasar.Host/HungNodeEvidence.cs`
 - `Quasar.Host/NodeActualizer.cs`
 - `Shared/Diagnostics/DiagnosticCollector.cs`
+- `Shared/Diagnostics/IncidentClassification.cs`
 - `Shared/Diagnostics/DiagnosticStorage.cs`
 - `Shared/Diagnostics/NativeDumpCapture.cs`
 - `Shared/Diagnostics/WindowsCrashMonitor.cs`
@@ -283,7 +293,9 @@ After the first save in the UI, `server-list.json` wins over `appsettings.json`.
 - `Quasar.Tests/DiagnosticsUplinkTests.cs`
 - `Quasar.Tests/QuasarDiagnosticLoggerTests.cs`
 - `Quasar.Tests/DiagnosticCollectorTests.cs`
+- `Quasar.Tests/IncidentClassificationTests.cs`
 - `Quasar.Tests/ServerListPublisherTests.cs`
+- `Quasar.Tests/ServerListClusterTests.cs`
 - `Quasar.Tests/ServerListSettingsTests.cs`
 - `Quasar.Tests/ServerListingPageTests.cs`
 

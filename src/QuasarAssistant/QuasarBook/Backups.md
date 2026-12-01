@@ -137,11 +137,15 @@ Take a fresh configuration backup after each Quasar update that changes the majo
 
 ## Cluster backups
 
-Managed clusters follow the **Servers** rule's schedule and retention. A cluster that is proven stopped gets a clean backup. A running cluster is copied without downtime at up to **Running cluster copy rate (MiB/s)** (default 32, range 1 to 4096) and restores to the state of a crash at the start of the copy. Retention always keeps the newest clean backup in addition to the last N. A failed scheduled cluster backup is retried one hour later.
+Managed clusters follow the **Servers** rule's schedule and retention. A cluster that is proven stopped gets a clean backup. A running cluster is copied without downtime at up to **Running cluster copy rate (MiB/s)** (default 32, range 1 to 4096). Each Host counts the full tar archive, including file headers and the manifest. The backup restores to the state of a crash at the start of the copy. Retention always keeps the newest clean backup in addition to the last N. A failed scheduled cluster backup is retried one hour later.
 
 Quasar also backs up a cluster before each managed update and before converting it to a standalone server. It keeps the three newest backups of each of these two kinds; older ones are deleted when a new one is taken. The backup just taken is never deleted, since it is the way back from that update or conversion.
 
 **Keep deleted clusters (days)**, in the Servers rule (default 7, range 0 to 3650), sets how long a deleted cluster's backups, world and Host data stay. After that Quasar removes them all, manual backups included. 0 keeps them forever. See [Delete or forget a cluster](Clusters.md#delete-or-forget-a-cluster).
+
+A cluster backup holds the world, the saves and the cluster's own state. It leaves out what a restore deploys again from the backup's recorded deployment: Workshop mods, the plugins Quasar prepared for each node, Magnetar's patched game files, caches and logs. A restore prepares that deployment anew, so it brings them back, and the restored cluster starts with the same plugins and mods.
+
+A cluster's backups share their content: each file is stored once, and a new backup adds only the files that changed since the backups already kept. An hourly backup of a running cluster then takes a few hundred MB instead of the whole cluster. Files that compress, such as the voxel journals and the cluster registry, are stored gzipped; partition saves are compressed already and are stored as they are. While a cluster stays stopped it gets one scheduled backup, not one an hour. When retention deletes a backup, the content no other backup uses is freed. Don't move or delete files inside a cluster's backup folder by hand: the `.objects` folder there belongs to all of its backups.
 
 Cluster backups are stored under `<backup folder>/Clusters/<hash of the cluster name>/<snapshot id>/` and do not appear in the **Stored backups** table. Conversion receipts and working copies live in `<backup folder>/Conversions/<id>/` and stay until you remove them. Restoring a cluster and taking manual cluster backups happen from the cluster's own page. See [Clusters](Clusters.md).
 
@@ -183,14 +187,14 @@ maintenance slot, so they cannot run together or race a server start.
 - `Quasar/Services/Backup/BackupCompatibility.cs`
 - `Quasar/Services/Backup/ServerRestoreCoordinator.cs`
 - `Quasar/Services/DedicatedServerSupervisor.cs`
-- `Quasar/Models/QuasarBackupSettings.cs`
+- `Quasar.Client/Administration/QuasarBackupSettings.cs`
 - `Quasar/Models/QuasarBackupManifest.cs`
 - `Quasar/Services/ClusterBackupService.cs`
 - `Quasar/Services/ClusterConversionService.cs`
 - `Docs/ClusterConversion.md`
 - `Quasar/Services/WebServiceOptions.cs`
 - `Quasar/Program.cs`
-- `Quasar/Components/Pages/Backup.razor`
+- `Quasar.Client/Administration/Backups.razor`
 - `Quasar/Components/Layout/NavMenu.razor`
 - `Magnetar.Protocol/Runtime/MagnetarPaths.cs`
 - `Quasar/Services/ServerWorldImportService.cs`
