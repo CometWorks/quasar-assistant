@@ -17,7 +17,7 @@ public static class AssistantRoles
     /// <summary>The admin assistant: people in the web UI and on the Discord admin channel.</summary>
     public const string Admin = "admin";
 
-    /// <summary>The player support agent: <c>!ask</c> in game and <c>/ask</c> on Discord.</summary>
+    /// <summary>The player support agent: <c>!ask</c> or <c>!a</c> in game and <c>/ask</c> or <c>/a</c> on Discord.</summary>
     public const string Player = "player";
 
     /// <summary>The monitor: checks the servers and clusters and runs a model only when a check finds a problem.</summary>

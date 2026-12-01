@@ -3,9 +3,9 @@
 An assistant for [Quasar](https://github.com/CometWorks/quasar), the control panel of Space Engineers
 dedicated servers and clusters. Admins chat with it in a drawer on every Quasar page, on its own page and in
 the admin Discord channel. It answers from Quasar's operations: it reads server status, logs, settings and
-players, and it changes things or proposes changes as the admins allow. Players ask it with `!ask` in game and
-`/ask` on Discord about the server and their own grids, and it can restore a lost grid. A monitor watches the
-servers and clusters and calls a model only when something goes wrong.
+players, and it changes things or proposes changes as the admins allow. Players ask it with `!ask` (or
+`!a`) in game and `/ask` on Discord about the server and their own grids, and it can restore a lost grid. A
+monitor watches the servers and clusters and calls a model only when something goes wrong.
 
 It is a Quasar UI plugin (id `quasar.assistant`). It runs inside Quasar and talks to the model providers the
 admins set up. No provider or model ships with it.
@@ -61,8 +61,9 @@ admins set up. No provider or model ships with it.
 
 ## Player support
 
-The plugin declares two chat commands: `ask` for players (`!ask` in game on every server, `/ask` on Discord)
-and `assistant` for admins (`/assistant` on Discord). Quasar carries them: it registers them in game and on
+The plugin declares three chat commands: `ask` for players (`!ask` in game on every server, `/ask` on
+Discord), its short form `a` (`!a`, `/a`) with the same answers, conversation and question limits, and
+`assistant` for admins (`/assistant` on Discord). Quasar carries them: it registers them in game and on
 Discord, authenticates the caller, runs `!link`, builds the player identity and delivers the replies. The
 plugin only answers.
 

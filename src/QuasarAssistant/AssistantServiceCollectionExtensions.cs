@@ -1,4 +1,3 @@
-using QuasarAssistant.Panel;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -14,6 +13,7 @@ using QuasarAssistant.Llm;
 using QuasarAssistant.Lore;
 using QuasarAssistant.Mcp;
 using QuasarAssistant.Monitoring;
+using QuasarAssistant.Panel;
 using QuasarAssistant.Players;
 using QuasarAssistant.Settings;
 using QuasarAssistant.Skills;
@@ -70,6 +70,7 @@ public static class AssistantServiceCollectionExtensions
         services.AddSingleton<AskCommand>();
         services.AddSingleton<AssistantCommand>();
         services.AddSingleton<IQuasarChatCommand>(p => p.GetRequiredService<AskCommand>());
+        services.AddSingleton<IQuasarChatCommand, AskShortCommand>();
         services.AddSingleton<IQuasarChatCommand>(p => p.GetRequiredService<AssistantCommand>());
         services.AddSingleton<MonitorChecks>();
         services.AddSingleton<MonitorBudget>();
