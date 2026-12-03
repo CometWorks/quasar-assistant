@@ -70,7 +70,13 @@ The UI and the server supervisor run in one application process. An update repla
 5. The updater stops the main service (`Restarting`), keeps a complete copy of the current application and settings, replaces the application files, writes the merged settings, starts the service, and waits up to 60 seconds for the new process to report the requested version and the service's PID on a token-protected loopback endpoint.
 6. On success the operation becomes `Healthy`. On failure, or if the updater itself was interrupted, it restores the previous application and settings, starts it again and marks the operation `Failed`.
 
-When Updates sees the `Restarting` stage it opens an **Updating Quasar to <version>** popup with a spinner and the steps "Update requested", "Stop current Quasar", "Start new release" and "Reload page". The popup waits for Quasar to stop and come back, then reloads Updates, which shows `Healthy` or the `Failed` reason. The popup waits up to 10 minutes before it reloads anyway. Errors such as "Quasar SDK request failed" no longer appear while Quasar is down. They only meant that Quasar was briefly offline during the cutover.
+While an update runs, the operation notice on Updates lists the steps and marks the current one: "Download package", "Verify package", "Hand over to the updater", "Stop current Quasar", "Replace application", "Start new release" and "Confirm health". **Update Quasar** stays disabled and **Retry update** stays hidden until the update ends. A `Ready` update with a verified updater is still running: the updater takes it over within seconds, or after a running cluster backup finishes.
+
+When Quasar stops for the restart, Updates opens an **Updating Quasar to <version>** popup with a spinner and the steps "Hand over to the updater", "Stop current Quasar", "Replace and start the new release" and "Reload Updates". It opens when Updates sees the `Restarting` stage, or when the page loses contact with Quasar while an update runs. The popup waits for Quasar to come back, then reloads Updates. The popup waits up to 10 minutes before it reloads anyway. Errors such as "Quasar SDK request failed" or "NetworkError when attempting to fetch resource" no longer appear while Quasar is down. They only meant that Quasar was briefly offline during the cutover.
+
+After the reload, Updates says "Quasar <version> is up" while the updater confirms its health checks. When the operation becomes `Healthy` the notice turns green and a toast says the new version is up. If it shows `Failed` instead, the updater restored the previous release; the notice gives the reason. If the restart was so quick that the page lost no request, Updates notices the new version and reloads itself.
+
+These changes apply to updates started from a release that has them. An update started from an older release still runs the older page, so it can show the old messages until you reload it.
 
 The updater never replaces its own files or the installation metadata (`service-installation.json`). Upgrade the updater by running the installer from a newer complete package with both services stopped.
 
@@ -174,7 +180,7 @@ All keys live under `Quasar:Updates` in the data directory's `appsettings.json`.
 | `Enabled` | `true` | `QUASAR_UPDATES_ENABLED` | `false` stops Quasar release checks and updates. Magnetar and DS checks still run. |
 | `Owner` | `CometWorks` | `QUASAR_UPDATES_OWNER` | GitHub owner |
 | `Repository` | `quasar` | `QUASAR_UPDATES_REPOSITORY` | GitHub repository |
-| `IncludePrerelease` | `false` | `QUASAR_UPDATES_INCLUDE_PRERELEASE` | Also the **Include prerelease versions** switch |
+| `IncludePrerelease` | `false` | `QUASAR_UPDATES_INCLUDE_PRERELEASE` | Also the **Include prerelease versions** checkbox |
 | `AutoStageWebUpdates` | `true` | `QUASAR_UPDATES_AUTO_STAGE_WEB` | Also the **Automatically stage Quasar updates after checks** box |
 | `AutoApplyUpdates` | `false` | `QUASAR_UPDATES_AUTO_APPLY` | See above |
 | `AutoUpdateUiPlugins` | `false` | `QUASAR_UPDATES_AUTO_UPDATE_UI_PLUGINS` | See above |
@@ -299,7 +305,30 @@ The launch mode applies only to the managed DS install. A server whose executabl
 
 ## Completed update cleanup
 
-On current installations, leave `Updates/operation.json` and `Updates/application-maintenance` in the data directory, and the retained application copy in `Updates/LauncherTransaction` under the install folder, alone. The updater needs them for recovery and replaces the retained copy at the next update.
+On current installations, leave `Updates/operation.json` and `Updates/application-maintenance` in the data directory, and `Updates/LauncherTransaction` under the install folder, alone. The updater needs them for recovery.
+
+An update writes files in three places:
+
+- Quasar downloads the complete package to `<data directory>/Updates/Staged/Package-<operation id>/`.
+- The updater checks its own copy in `<install folder>/Updates/Package/<operation id>/`. Only the updater can write there. Earlier releases kept this copy in a hidden `<install folder>/.update-cache/` folder.
+- While it replaces the application, the updater keeps the complete previous application in `<install folder>/Updates/LauncherTransaction/previous/`. It moves each replaced file aside as `LauncherTransaction/<id>.retired`, because Windows can't delete a file that a running program still uses.
+
+Recovery after a failed update, `Quasar rollback` and `Updater/Quasar.Updater recover` restore from `LauncherTransaction/previous/` only, never from a package or a `.retired` file. So once an update has finished (`Healthy`, `Failed` or `Abandoned`), Quasar removes the rest:
+
+| Files | Removed by | When |
+| --- | --- | --- |
+| `Updates/Staged/Package-<id>/` | Quasar | When it starts and each time an update reaches `Ready`, `Healthy` or `Failed`. A `Ready` update keeps its package until the updater has applied it. A failed update keeps only its small `Settings` folder, so **Retry update** reuses your settings resolution. |
+| `Updates/Package/<id>/` | Updater service | When it starts and after each update. A `Ready` update keeps its copy. |
+| `.update-cache/` | Installer, then updater service | The current installer deletes it. The updater deletes anything left when it starts. |
+| `LauncherTransaction/*.retired` | Updater service | When it starts and after each update, once the replacement has committed or rolled back. Without the updater service (a manual installation), Quasar does this itself. |
+
+After an update, no package is left in `Staged` or `Updates/Package`, and no `.retired` files. What stays is one copy of the previous application in `LauncherTransaction/previous/`, about 280 MB on Windows, for `Quasar rollback`. The next update replaces it.
+
+Nothing is removed while an update is `Queued`, `Downloading`, `Verified` or `Restarting`, while `Updates/application-maintenance` exists, while an application replacement waits for recovery, or while a Bootstrap update request is pending. Folders that an `active-release.json`, `.previous` or `.rollback` pointer refers to also stay. Other folders in `Staged`, such as legacy `<version>` and `Bootstrap-<version>` folders, and other files in `Updates/Package` are left alone.
+
+Application updates don't replace the updater. The `Updates/Package`, `.update-cache` and `.retired` cleanup needs the updater from a release with it: run the installer from the current complete package once, with both services stopped, as described above. Until then the old updater keeps its copy in `.update-cache`. The `Staged` cleanup arrives with the application update itself.
+
+If a file cannot be removed (a locked file, an antivirus scan, missing permissions), Quasar logs a warning and tries again at the next start or update. A retired file stays in use while a program started from the old file still runs, for example `Quasar update --version` run from the install folder. The update itself is not affected. To delete leftovers from older versions by hand, stop Quasar and its updater service, check that `Quasar update --status` does not show an update in progress, then delete the `Package-*` folders in `Staged`, the `.update-cache` folder and the `.retired` files in `LauncherTransaction`. Keep `LauncherTransaction/previous/` and the other files in `LauncherTransaction`.
 
 Legacy Bootstrap installations clean up on their own. After the worker passes its startup health check, Bootstrap removes completed payloads from `<install root>/Updates/Staged/`: UI versions at or below the running UI version and `Bootstrap-<version>` folders at or below the running launcher version. Newer staged updates, the folder of the running worker, and folders named by the `.rollback` or `.previous` pointers stay. If a file cannot be removed, Bootstrap logs a warning and tries again after the next successful worker start.
 
@@ -397,6 +426,7 @@ Don't delete `operation.json`, `application-maintenance` or `Updates/LauncherTra
 - `Shared/Updates/UpdateDurability.cs`
 - `Shared/Updates/GitHubUpdateTokenReader.cs`
 - `Shared/Updates/QuasarMaintenanceLease.cs`
+- `Shared/Updates/UpdatePackageCleanup.cs`
 - `Shared/ServiceHosting/NativeServiceFailures.cs`
 - `Shared/Networking/GitHubRetryHandler.cs`
 - `Magnetar.Protocol/Runtime/QuasarReleaseVersion.cs`
@@ -404,6 +434,7 @@ Don't delete `operation.json`, `application-maintenance` or `Updates/LauncherTra
 - `Quasar.Tests/AutomaticUpdateTests.cs`
 - `Quasar.Tests/BootstrapUpdateTests.cs`
 - `Quasar.Tests/ReliableUpdateTests.cs`
+- `Quasar.Tests/UpdatePackageCleanupTests.cs`
 - `Quasar.Client/Administration/UpdatesPage.razor`
 - `Quasar/wwwroot/quasar-sdk.js`
 - `Quasar/wwwroot/quasar-configs.js`
