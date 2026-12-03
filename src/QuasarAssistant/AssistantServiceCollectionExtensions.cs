@@ -9,6 +9,7 @@ using Quasar.Plugin.Abstractions.Operations;
 using Quasar.Plugin.Abstractions.Security;
 using QuasarAssistant.Agent;
 using QuasarAssistant.GridBackups;
+using QuasarAssistant.Jail;
 using QuasarAssistant.Llm;
 using QuasarAssistant.Lore;
 using QuasarAssistant.Mcp;
@@ -80,6 +81,7 @@ public static class AssistantServiceCollectionExtensions
         services.AddHostedService<AssistantMaintenance>();
         AddMcpOperations(services);
         services.AddGridBackupsOperations();
+        services.AddJailOperations();
         services.AddLoreOperations();
         services.AddSettingsOperations();
         services.AddPanel();
