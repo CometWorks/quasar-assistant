@@ -60,13 +60,12 @@ The cluster page is `/clusters/<Cluster ID>`. It opens on **Overview** and group
 | Overview | Status, Capacity, Players, Crash recovery readiness and a live map of Gateway, game nodes, hot spares and World Authority. Service addresses and expandable world/configuration/runtime details, including the last failed Gateway output. |
 | Nodes | Slots, registered nodes and performance. The **Drain** action, plugin statistics and recent plugin logs. |
 | Events | Cluster Registry event history, with sequence, time, actor and target. |
-| Mods & plugins | Content update checks and queues, with an active deployment. |
-| Maintenance | Deployed/latest versions, release staging, pending updates, **Backups**, **Recovery**, **Convert to a standalone server**, **Advanced deployment tools**. |
-| Settings | Server name, profile, hot spares, regular nodes, shutdown grace period, plugin configuration, advanced controls and cluster removal. Existing confirmations and permissions still apply. |
+| Maintenance | Deployed/latest versions, **Mod and plugin updates** (with an active deployment), release staging, pending updates, **Backups**, **Recovery**, **Convert to a standalone server**, **Advanced deployment tools**. |
+| Settings | Server name, profile, hot spares, regular nodes, shutdown grace period, advanced controls and cluster removal. A link points to the cluster on the **Plugins** page for plugin configuration. Existing confirmations and permissions still apply. |
 
 Live and historical cluster players appear in the top-level [Players page](Monitoring.md#players), grouped under one server per cluster. Node moves do not create duplicate player entries. Kick, Ban and Unban apply to the cluster through the Gateway.
 
-A resume banner appears when there is no active deployment: **Resume guided setup** if a setup exists, otherwise **Set up a new cluster**. Views have bookmarkable fragments. `#cluster-nodes` opens Nodes; `#cluster-events` opens Events; existing `#cluster-content` links open Mods & plugins; `#cluster-configuration` opens Maintenance; `#cluster-settings` opens Settings.
+A resume banner appears when there is no active deployment: **Resume guided setup** if a setup exists, otherwise **Set up a new cluster**. Views have bookmarkable fragments. `#cluster-nodes` opens Nodes; `#cluster-partitions` opens Partitions; `#cluster-events` opens Events; `#cluster-configuration` opens Maintenance, and so do older `#cluster-content` links; `#cluster-settings` opens Settings.
 
 The map shows connected players, routed players per node, hosted partitions, simulation speed, RAM in GB and process CPU. Hot spares are marked. Nodes show their host name when the cluster has at least two configured hosts. Configured empty slots remain visible. Solid links show player routing; dashed links show partition synchronization. Internal node links show Registry lease status. Counts describe player routing and partition ownership, not transport socket counts, which the current Registry contract does not expose.
 
@@ -106,7 +105,7 @@ one verified owner. They go to the node that owns the entity; shared or moving
 entities are refused rather than sent to an arbitrary node. See
 [Entities](Monitoring.md#entities).
 
-Overview, Maintenance and Settings stay available while the Gateway admin connection is being checked or is unavailable. Recovery, backups and local settings use the same tabs online and offline. Nodes, Events and Mods & plugins are grayed out until the authenticated capabilities endpoint responds, regardless of desired On/Off state. A selected live-only view falls back to Overview during an outage; reconnect restores its requested view and bookmark. Opened panels retain their state. The five-second poll checks availability again. Every action retains its permissions, confirmations and safety checks.
+Overview, Maintenance and Settings stay available while the Gateway admin connection is being checked or is unavailable. Recovery, backups and local settings use the same tabs online and offline. Nodes, Partitions and Events are grayed out until the authenticated capabilities endpoint responds, regardless of desired On/Off state. A selected live-only view falls back to Overview during an outage; reconnect restores its requested view and bookmark. Opened panels retain their state. The five-second poll checks availability again. Every action retains its permissions, confirmations and safety checks.
 
 The **Crash recovery readiness** metric reports whether the Registry can reconstruct
 saved cluster state after a crash. Its status comes from the recovery-readiness
@@ -167,6 +166,19 @@ progress. It waits for the regular save/drain shutdown and the Host's fenced
 Gateway stop confirmation. A failed or dirty cluster is reported, not
 force-killed; Quasar remains running. Observed-only clusters are excluded.
 
+### Lifecycle diagram
+
+The **Lifecycle** panel on a cluster's **Overview** tab shows one state for the cluster. It combines the goal, the automatic cluster control status, the Gateway phase and any running update. The states are **Not deployed**, **Stopped**, **Updating**, **Starting**, **Serving**, **Degraded**, **Stopping**, **Recovery required** (automatic cluster control status `ConfigurationRequired`) and **Needs attention** (status `Failed`). The current state is highlighted. If Quasar cannot read the cluster status yet, the panel shows "Current state unknown" with the reason.
+
+Arrows to the possible next states are numbered. The list under the diagram shows each arrow's event, its expected wait and a control when you can trigger it:
+
+- **Start**, **Stop** and **Restart** run the same operations as the cluster buttons and ask the same questions.
+- **Recover** (from Recovery required, once the goal is Off) and **Apply update** open **Maintenance**, where those jobs run with their checks and progress.
+- **Set up** or **Resume setup** opens guided setup for a cluster that is not deployed.
+- Other arrows, such as node failures or a hot spare taking over, say **Automatic**.
+
+Expected waits are fixed defaults, not measurements of this cluster: about 3 minutes from Starting to Serving, the **Shutdown grace period** plus one minute from Stopping to Stopped, about 15 minutes for an update. Controls need cluster management permission. A cluster that Quasar only observes shows its state without controls.
+
 ### Machine reboot and logout
 
 At machine shutdown or user logout, the Host executor shuts its clusters down with a save (see [Cluster hosts](ClusterHosts.md#shutdown-and-logout)). After the machine is back, the Gateway comes up in the Down phase. If the goal is still On, the shutdown was clean and the Host executor has restarted since, Quasar starts the cluster again ("The cluster was stopped cleanly outside Quasar, such as at a machine shutdown; starting it again."). Otherwise the status is `cluster_down` and the cluster waits for you.
@@ -222,7 +234,7 @@ updates, separate from world backups. Hover or focus these labels for explanatio
 **Settings → Cluster settings** (needs configuration editing) has:
 
 - **Server name**: the name in Quasar lists.
-- **Configuration profile** and **Stage profile changes**: prepares a new deployment on every host machine with the selected profile. Allowed changes are session settings, administrators, mods and plugin selections. Network and dedicated-server root settings cannot change this way ("Cluster network and dedicated-server root settings cannot change through a preserved-world profile update."). If managed Magnetar was updated since the cluster's runtime snapshot was frozen, staging freezes the installed Magnetar together with the plugins it exported, as long as its PluginSdk contract satisfies the cluster release's. The change applies only when you **Apply pending update** in Maintenance. Quasar refuses to apply if the staged profile was edited or deleted after staging; stage it again.
+- **Configuration profile** and **Stage profile changes**: prepares a new deployment on every host machine with the selected profile. The list shows [cluster profiles](ConfigProfiles.md#cluster-profiles) and the cluster's current profile; staging another profile that is not a cluster profile is refused. Allowed changes are session settings, administrators, mods and plugin selections. Network and dedicated-server root settings cannot change this way ("Cluster network and dedicated-server root settings cannot change through a preserved-world profile update."). If managed Magnetar was updated since the cluster's runtime snapshot was frozen, staging freezes the installed Magnetar together with the plugins it exported, as long as its PluginSdk contract satisfies the cluster release's. The change applies only when you **Apply pending update** in Maintenance. Quasar refuses to apply if the staged profile was edited or deleted after staging; stage it again.
 - **Hot spares** and **Stage hot spare change**: changes how many hot spares the cluster has. A spare is an extra node, so this prepares a new deployment on every host machine that adds or removes spare nodes; nothing else changes. New spares go where guided setup would put them, from the Gateway host machine on, at most 32 nodes per machine, and a removed spare is the last node of its machine. The change applies only when you **Apply pending update** in Maintenance, which stops the cluster cleanly, activates the new node list and starts it again. Adding spares needs a cluster release that supports them ("This cluster release does not support hot spares..."). A cluster whose nodes Quasar's setup did not lay out cannot change its spares here ("This cluster's nodes were not laid out by Quasar's setup...").
 - **Regular nodes** and **Stage regular node change**: changes how many nodes serve partitions on one host machine (a **Host machine** list appears when the cluster has more than one), keeping the world. The host's hot spares stay: its first nodes serve and the spares come after them, so adding nodes turns the first spare into a serving node and adds a new spare after it, and removing nodes turns the last serving node into the spare and removes the nodes after it. Existing nodes keep their ids and ports. It applies through **Apply pending update** like a hot spare change: every node ends cleanly, the new node list starts, and the cluster spreads the partitions over it. The saves of a removed node are served by a live node of the same host machine. At most 32 nodes per machine, spares included. API: `POST /api/v1/clusters/{name}/regular-nodes-preparation` with `{"regularNodes":6}` (and `"hostId"` on a multi-host cluster); CLI: `./Quasar cluster regular-nodes-prepare NAME COUNT [HOST] --idempotency-key KEY --timeout 600` (the staging prepares every host machine before it answers; at the default 30 s timeout it is cancelled and stages nothing).
 - **Shutdown grace period (seconds)**: used on the next managed shutdown.
@@ -264,7 +276,7 @@ Every node (regular nodes, the World Authority, spares and replacements) runs th
 
 ### Plugin settings
 
-**Settings → Plugin configuration** shows the normal plugin settings editor for each plugin in the saved preparation. **Save and stage update** prepares a new deployment for all nodes; it does not change running nodes. Apply it from **Maintenance → Pending update → Apply pending update** (full downtime). The individual Agent editor on the Plugins page cannot change cluster-owned configuration. Generated plugin sections use padded bodies; advanced controls keep spacing between the restart action and nested panels. If no editor appears, the page says "No editable plugin configurations are available in the saved preparation. Complete guided setup or prepare an imported deployment first."
+A cluster has one plugin configuration for all its nodes, like a single server. The [Plugins page](Plugins.md#plugin-configuration) lists each deployed cluster once, as "<name> (cluster)", next to the standalone servers; nodes are not listed one by one. **Settings** on the cluster page links to it. Selecting the cluster shows the normal plugin settings editor for each plugin in the saved preparation. **Save and stage update** prepares a new deployment for all nodes; it does not change running nodes. Apply it from **Maintenance → Pending update → Apply pending update** (full downtime). Editing needs the `ClusterManage` permission; without it the page says "Cluster plugin configuration requires cluster management access because it may contain credentials." If a cluster has no editors, the page says "No editable plugin configurations are available in the saved preparation. Complete guided setup or prepare an imported deployment first."
 
 New clusters start with each plugin's SDK default values. A converted server keeps the plugin settings the Agent recorded before you stopped it.
 
@@ -276,11 +288,11 @@ With one host machine, Quasar sets the plugin shared directory (`PluginStorage.G
 
 ## Mods and content updates
 
-The **Mods and plugins** panel on the cluster page tracks changes after deployment:
+The **Mod and plugin updates** panel under **Maintenance** on the cluster page tracks changes after deployment:
 
 1. **Check content updates** reads the Steam Workshop `time_updated` timestamp of each mod in the cluster profile and compares the deployed plugin commits with the hub that lists each plugin. Scheduled checks follow the Quasar update check setting (every 15 minutes by default). Repeated manual checks share one run and are limited to one per minute.
 2. **Queue mod and plugin updates** saves the observed changes as a pending request.
-3. **Maintenance → Stage queued content updates** (needs configuration editing) restages the whole active profile. Quasar downloads each changed mod with its managed SteamCMD, checks the Workshop timestamp before and after the download, checks each queued plugin commit against Magnetar's export, and prepares every host machine. It clears the queue only when every Host prepared successfully.
+3. **Stage queued content updates**, further down in Maintenance, (needs configuration editing) restages the whole active profile. Quasar downloads each changed mod with its managed SteamCMD, checks the Workshop timestamp before and after the download, checks each queued plugin commit against Magnetar's export, and prepares every host machine. It clears the queue only when every Host prepared successfully.
 4. **Apply pending update** stops the cluster, backs it up, activates the new deployment on every host machine and starts it again if it was running.
 
 Workshop downloads try anonymous SteamCMD first. Private items need a Steam account in the Steam Workshop settings, otherwise staging fails with "SteamCMD could not download Workshop item <id> anonymously." Quasar always adds Magnetar's companion mod (Workshop ID 3750200326) to the pinned mods, also for a crossplay profile: Magnetar adds it to every node, and the node configuration the cluster writes never enables crossplay. Nodes always load mods from the staged copies and never download from the Workshop themselves.
@@ -307,8 +319,16 @@ Quasar checks the latest cluster release on the update interval (15 minutes by d
 
 To update:
 
-1. **Maintenance → Release update → Stage latest release** selects the release, freezes matching dependencies and prepares every host machine from the saved world seed and topology. Queued mod and plugin changes are staged together with it. The cluster keeps running. The same step without the web UI is `./Quasar cluster release-update-prepare NAME --idempotency-key KEY` (API `POST /api/v1/clusters/{name}/release-update-preparation`, needs cluster manage and configuration editing). Like the button, it reuses the current dependency snapshot's DS, Magnetar, Direct Transport and common plugins when they fit the new release, so a cluster from guided setup needs no configured dependency sources. `package-select` on its own clears the dependency snapshot.
+1. **Maintenance → Release update → Stage latest release** selects the release, freezes matching dependencies and prepares every host machine from the saved world seed and topology. Queued mod and plugin changes are staged together with it. The cluster keeps running. The same step without the web UI is `./Quasar cluster release-update-prepare NAME --idempotency-key KEY` (API `POST /api/v1/clusters/{name}/release-update-preparation`, needs cluster manage and configuration editing). Like the button, it reuses the current dependency snapshot's DS, Magnetar, Direct Transport and common plugins when they fit the new release (its PluginSdk and its Space Engineers version), so a cluster from guided setup needs no configured dependency sources. Otherwise it freezes the installed ones. `package-select` on its own clears the dependency snapshot.
+
+A cluster release that names the game version it was built for (`spaceEngineersVersion` in `cli/deployment-capabilities.json`) runs only on that DS version. Staging, deploying and restoring check it against the DS in the frozen dependencies and stop with "Cluster release <v> cannot run on the frozen Dedicated Server: it is built for Space Engineers <x>, but the Dedicated Server is <y>. …". Update the DS on the Updates page and use **Freeze selected dependencies**, or select a cluster release built for that DS. A release without the field is accepted.
 2. **Maintenance → Pending update → Apply pending update** starts the full-downtime update: Stopping, Activating, Starting, Complete. Quasar checks every Host first, then stops the cluster, takes a backup under the update ID, activates the new deployment on every Host and starts it.
+
+### Online roll
+
+A staged change that touches one plugin, or one plugin's settings, or the cluster's own node plugins, can roll onto the running cluster instead (SE-2095). `./Quasar cluster roll-start NAME --idempotency-key KEY` (API `POST /api/v1/clusters/{name}/roll` with `{"id": "<new UUID>"}`, needs cluster manage) checks that every Host can carry the prepared deployment next to the running one, stages it there and hands the round to the Gateway. The Gateway restarts the hot spare on the new build first, then drains the oldest node into it, restarts that node's slot on the new build as the next spare, and so on until every regular node runs it. Players keep playing; each moves with its partition like in any node rotation. After each step the Gateway checks aborted handovers, simulation speed, failed recovery loads and node start failures, and stops the round on the first problem.
+
+`./Quasar cluster roll NAME` shows the round, `./Quasar cluster roll-abort NAME REASON` stops it where it is. Stopping rolls nothing back: the nodes that already moved keep the new build. A roll needs a running cluster with a hot spare and a release whose Gateway offers `roll=v1`. It refuses changes it cannot carry and names them: mods, the world seed and settings, the Dedicated Server, Magnetar, Direct Transport, the Gateway alone, slot or Host changes, and changes to more than one component at a time. Apply those with **Apply pending update**. Once a round has started, the Gateway refuses a roll onto any other build until the cluster is updated with a stop, which also ends the roll.
 
 A cluster that is stopped when the update begins stays stopped: the update ends with Complete right after activation, without Starting, and the next **Start** runs the new deployment. Nothing in it needs the Gateway or the game, only the Host executors. The same holds for `./Quasar cluster update NAME request.json --wait` and `POST /api/v1/clusters/{name}/update`; `--wait` returns at Complete. The one exception is [Update despite the recorded dirty shutdown](#update-despite-the-recorded-dirty-shutdown), which must start the new deployment once as a recovery start.
 
@@ -339,7 +359,7 @@ Cluster backups are native snapshots taken by every Host executor.
 - The pre-update backup of each managed update and the backup a conversion takes are kept per purpose: Quasar keeps the newest 3 pre-update and the newest 3 pre-conversion backups of a cluster and deletes older ones of that kind. Older backups that don't record a purpose are kept.
 - A backup leaves out each node's mods (activating the restored deployment writes them again from the profile) and the cluster plugin's handover diagnostic dumps (`data/cluster/handover-diff`). Restoring it needs a deployment whose profile pins the mods; otherwise the restore stops with "The snapshot left out node mods that the candidate deployment does not pin".
 
-To restore, stop the cluster, open **Maintenance → Backups**, pick **Backup to restore**, choose **Prepare restore with fresh credentials**, review the generated request under **Restore prepared backup**, then choose **Restore backup**. From the command line, `Quasar cluster restore <Cluster ID> <backup ID> --idempotency-key <key> --wait` does both in one background operation; stopping the wait doesn't stop the restore. Restore always rotates the cluster's runtime credentials. The restored world runs on the cluster's current package and game (dependency) version, not the ones saved with the backup; add `--dependencies backup` to bring those back too. After a restore of a cleanly stopped backup the cluster shows Down and can be started or updated right away. After one of a running cluster's backup it shows `shutdown_unverified`: use Recovery. Each Host keeps the replaced runtime data beside the restored one. If the saved profile changed after the backup's deployment, the cluster's profile stays unset and the Cluster settings panel asks you to choose and stage one.
+To restore, stop the cluster, open **Maintenance → Backups**, pick **Backup to restore**, choose **Prepare restore with fresh credentials**, review the generated request under **Restore prepared backup**, then choose **Restore backup**. From the command line, `Quasar cluster restore <Cluster ID> <backup ID> --idempotency-key <key> --wait` does both in one background operation; stopping the wait doesn't stop the restore. Restore always rotates the cluster's runtime credentials. The restored world runs on the cluster's current package and game (dependency) version, not the ones saved with the backup; add `--dependencies backup` to bring those back too. Either way the restore stops if the release was built for another Space Engineers version than the DS it would run on (see [Cluster release updates](#cluster-release-updates)). After a restore of a cleanly stopped backup the cluster shows Down and can be started or updated right away. After one of a running cluster's backup it shows `shutdown_unverified`: use Recovery. Each Host keeps the replaced runtime data beside the restored one. If the saved profile changed after the backup's deployment, the cluster's profile stays unset and the Cluster settings panel asks you to choose and stage one.
 
 Cluster backups live in `<backup directory>/Clusters/<hash of the Cluster ID>/`. See [Backups](Backups.md) for the backup directory.
 
@@ -460,7 +480,7 @@ Options: `--url` (or `QUASAR_URL`, or local discovery), `--token-env NAME` (defa
 | Read | `list`, `health`, `status`, `lifecycle`, `plan`, `recovery-readiness`, `config`, `rotation`, `client-diagnostics NAME NODE`, `capabilities`, `fleet`, `nodes`, `world-authority`, `snapshots`, `partitions`, `clients`, `bans`, `events`, `chat-history`, `gateway-operations`, `operation NAME ID`, `diagnostics`, `handover-config`, `artifacts`, `artifact NAME ID` |
 | Lifecycle | `goal NAME on|off`, `gateway-restart`, `gateway-recover`, `recover NAME REQUEST.json`, `command NAME REQUEST.json`, `rotation-set NAME FILE`, `purge NAME` |
 | Packages | `package-release`, `package-stage NAME VERSION SHA256`, `package-selection`, `package-select NAME VERSION SHA256 EXPECTED_REVISION`, `dependency-candidate`, `dependencies`, `dependencies-stage NAME FILE`, `deployment-inputs` |
-| Deployment | `create FILE`, `deployment-prepare NAME FILE`, `release-update-prepare NAME`, `world-files NAME`, `world-files-prepare NAME FOLDER`, `regular-nodes-prepare NAME COUNT [HOST]`, `deployment`, `deployment-activate NAME FILE`, `update NAME FILE`, `update-status`, `update-abandon` |
+| Deployment | `create FILE`, `deployment-prepare NAME FILE`, `release-update-prepare NAME`, `world-files NAME`, `world-files-prepare NAME FOLDER`, `regular-nodes-prepare NAME COUNT [HOST]`, `deployment`, `deployment-activate NAME FILE`, `update NAME FILE`, `update-status`, `update-abandon`, `roll NAME`, `roll-start NAME`, `roll-abort NAME REASON` |
 | Backups | `backups`, `backup NAME FILE`, `restore NAME FILE`, `artifact-backup NAME ID` |
 | Conversion | `conversion-review NAME SERVER`, `conversion-plugins NAME`, `convert-to-cluster NAME FILE`, `convert-to-server NAME FILE`, `conversion-status NAME UUID` |
 
@@ -499,6 +519,9 @@ See [Command aliases](ConfigProfiles.md#command-aliases) for matching rules,
 collisions, limits and the required Magnetar version.
 
 ## Sources
+- `Docs/StateMachines/ClusterLifecycle.md`
+- `Quasar.Client/Lifecycle/ClusterLifecycle.cs`
+- `Quasar.Client/Lifecycle/LifecycleView.razor`
 - `Quasar.Client/Pages/NewServerDialog.razor`
 - `Quasar/Services/Plugins/QuasarFleetDashboardOperations.Editor.cs`
 
@@ -538,7 +561,9 @@ collisions, limits and the required Magnetar version.
 - `Quasar.Client/Clusters/ClusterDeploymentPanel.razor`
 - `Quasar.Client/Clusters/ClusterDetailPanel.razor`
 - `Quasar.Client/Clusters/ClusterFleetPanel.razor`
-- `Quasar.Client/Clusters/ClusterPluginConfigurationPanel.razor`
+- `Quasar.Client/Clusters/ClusterPluginEditor.razor`
+- `Quasar.Client/Components/ServerPluginSettings.razor`
+- `Quasar.Client/Pages/ClusterDetail.razor`
 - `Quasar/Components/Layout/NavMenu.razor`
 - `Quasar/Models/ClusterDefinition.cs`
 - `Quasar.Client/Administration/QuasarBackupSettings.cs`
@@ -560,6 +585,8 @@ collisions, limits and the required Magnetar version.
 - `Quasar/Services/ClusterConversionService.cs`
 - `Quasar/Services/ClusterCredentialStore.cs`
 - `Quasar/Services/ClusterDependencyService.cs`
+- `Shared/ClusterDeployment/ClusterDeploymentFiles.cs`
+- `Shared/ClusterDeployment/SpaceEngineersGameVersion.cs`
 - `Quasar/Services/ClusterGatewayClient.cs`
 - `Docs/ClientDiagnostics.md`
 - `Contracts/ClusterGateway.AdminContract/RotationContract.cs`

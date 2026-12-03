@@ -83,11 +83,11 @@ What the installer does, in order:
 3. Refuses existing services that run under another account, and stops existing `Quasar` and `QuasarUpdater` services.
 4. Copies the previous application files to a recovery folder in `%TEMP%` when it replaces an existing installation, then copies the new files. It checks first that no `Quasar.exe` of this installation is running. An existing `appsettings.json` is kept; a new data folder gets the default one.
 5. Registers both services to start automatically, under `NT SERVICE\Quasar` and `NT SERVICE\QuasarUpdater`, with restart-on-failure recovery.
-6. Writes the installation record and sets folder permissions (see [Where Quasar keeps its files](#where-quasar-keeps-its-files)).
+6. Writes the installation record, deletes the `.update-cache` folder that older updaters left in the application folder, and sets folder permissions (see [Where Quasar keeps its files](#where-quasar-keeps-its-files)).
 7. Gives `NT SERVICE\QuasarUpdater` the right to query, start, stop and interrogate the `Quasar` service, and no other service rights. Existing audit rules on the service are kept, and repeating the install doesn't add the grant twice.
 8. With `-Start`, starts the updater and then Quasar, and waits up to 90 seconds for the health endpoint to report the new version and the service's process ID.
 
-On success it prints `Installed native services Quasar and QuasarUpdater. Data: <folder>. Use Quasar.exe update --status for supervision and update status.`
+On success it prints `Installed native services Quasar and QuasarUpdater. Data: <folder>. Use Quasar.exe update --status for supervision and update status.` and deletes the recovery folder in `%TEMP%`. If it can't, it warns `Could not remove the temporary copy of the previous application <folder>: <reason> It is safe to delete.`
 
 ### install.ps1 parameters
 
@@ -167,18 +167,20 @@ The application folder and the data folder can differ. `QUASAR_INSTALL_DIR` is t
 | Application folder | `Quasar.exe`, `wwwroot\`, `Agent\`, `Host\`, `release.json`, `launcher-files.txt`, `install.ps1`, `uninstall.ps1` |
 | `<application>\Updater\` | The updater. Application updates don't replace it; the installer does. |
 | `<application>\service-installation.json` | Points to the installation record |
-| `<application>\Updates\LauncherTransaction\` | The complete previous application, kept until an update passes its health check |
-| `<application>\.update-cache\` | The updater's private copy of a downloaded package |
+| `<application>\Updates\LauncherTransaction\` | The complete previous application in `previous\`, kept for `Quasar rollback` until the next update replaces it. Files replaced by an update are removed once it finishes, see [Updates](Updates.md#completed-update-cleanup). |
+| `<application>\Updates\Package\` | The updater's private copy of a package while it applies an update. Empty between updates. Older installers used a hidden `.update-cache\` folder instead; the current installer removes it. |
 | `%ProgramData%\Quasar-ServiceInstallations\<ServiceName>.json` | Installation record: folders, service names, accounts, trusted release repository and package, health URL and token |
 | Data folder | `appsettings.json`, `rbac.json`, `Logs\quasar.log`, servers, templates, clusters, backups, `ManagedRuntime\`, `Diagnostics\`, `DataProtection-Keys\` and the other files listed in [Install on Linux](InstallLinux.md#where-quasar-keeps-its-files) |
-| `<data>\Updates\` | `operation.json` (update status), staged packages |
+| `<data>\Updates\` | `operation.json` (update status) and, while an update is pending, its package in `Staged\Package-<operation id>\`. Quasar removes it once the update has finished, see [Updates](Updates.md#completed-update-cleanup). |
 
 Permissions set by the installer:
 
 - Data folder: inherited permissions removed; full control for SYSTEM and Administrators, Modify for both service accounts. Unrelated explicit rules, including denies, stay in place.
-- Application folder: Read and Execute for `NT SERVICE\Quasar`, Modify for `NT SERVICE\QuasarUpdater`, full recovery access for SYSTEM and Administrators. Co-located data keeps the main account's Modify grant; nested data keeps its own Modify grant.
+- Application folder: inherited permissions removed; Read and Execute for `NT SERVICE\Quasar`, Modify for `NT SERVICE\QuasarUpdater`, full recovery access for SYSTEM and Administrators. With a separate data folder, local Users also get Read and Execute, as under Program Files. Co-located data keeps the main account's Modify grant and gives Users nothing; nested data keeps its own grants. Unrelated explicit rules stay in place.
+
+A custom folder directly under a drive root, such as `C:\Quasar`, would otherwise inherit Modify for Authenticated Users from the drive, letting any local account change the program files the services run. Upgrading or running `-RepairSupervision` with the current installer removes that inherited access from existing installations.
 - `Updater\`: owned by Administrators, full control for SYSTEM and Administrators, Read and Execute for the updater account only. The application account can't change it.
-- `.update-cache\`: private to SYSTEM, Administrators and the updater account; only the updater has Modify service access.
+- `Updates\Package\`: private to SYSTEM, Administrators and the updater account; only the updater has Modify service access. This also holds when the data folder is the application folder.
 - The installation record and its folder: full control for SYSTEM and Administrators, read for both service accounts.
 
 Files receive direct effective grants; directory inheritance flags apply only to directories. Repair skips protected updater, cache and metadata paths when applying ordinary grants, then restores their restricted ACLs. Recursive ACL changes reject reparse points.
@@ -233,7 +235,7 @@ The updater does not replace its own files. To upgrade it, run the new package's
 
 Stop both services and the managed servers. Copy the application folder and the data folder, keys included, to the new places, then run `install.ps1 -RepairSupervision -InstallDir <new-application> -DataDir <new-data> -Start` with the existing service names. Check the Updates page and `update --status` before you delete the old copy.
 
-Blank managed server paths and relative overrides follow the new root automatically. Absolute overrides stay at their configured external locations. Older `server.json` files may hold absolute defaults; opening and saving the server rewrites them under the current root. If both the old and new server data trees exist, copy the authoritative one first, then use **Edit Server -> Paths -> Use Managed Defaults**.
+Blank managed server paths and relative overrides follow the new root automatically. Absolute overrides stay at their configured external locations. Older `server.json` files may hold absolute defaults; opening and saving the server rewrites them under the current root. If both the old and new server data trees exist, copy the authoritative one first, then use **Edit server -> Paths -> Use managed defaults**.
 
 ## Cluster machines
 
@@ -309,6 +311,7 @@ forwarding and enrollment. Reopen from **Security > Manage access setup**.
 - `Shared/Updates/QuasarServiceInstallation.cs`
 - `Shared/Updates/NativeQuasarServices.cs`
 - `Shared/Updates/LauncherReplacement.cs`
+- `Shared/Updates/UpdatePackageCleanup.cs`
 - `Shared/ServiceHosting/NativeServiceFailures.cs`
 - `Quasar.Updater/Program.cs`
 - `Quasar.Updater/ConfigureInstallation.cs`
