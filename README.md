@@ -61,9 +61,9 @@ admins set up. No provider or model ships with it.
 
 ## Player support
 
-The plugin declares three chat commands: `ask` for players (`!ask` in game on every server, `/ask` on
-Discord), its short form `a` (`!a`, `/a`) with the same answers, conversation and question limits, and
-`assistant` for admins (`/assistant` on Discord). Quasar carries them: it registers them in game and on
+The plugin declares four chat commands: `ask` for players (`!ask` in game on every server, `/ask` on
+Discord), its short form `a` (`!a`, `/a`) with the same answers, conversation and question limits, `report`
+for players' bug reports (`!report`, `/report`), and `assistant` for admins (`/assistant` on Discord). Quasar carries them: it registers them in game and on
 Discord, authenticates the caller, runs `!link`, builds the player identity and delivers the replies. The
 plugin only answers.
 
@@ -93,6 +93,13 @@ start of their next request, before the model runs. Quasar can't message a playe
 nothing reaches them sooner. `ask_admin` hands the conversation to the admins: it is listed on the Approvals page, pushed to the admins
 who control servers and posted in the admin Discord channel. A player's conversation follows them across
 cluster nodes and starts over after two hours without a message.
+
+`!report <description>` (or `/report`) files a bug report without a model run: a hand-over whose reason starts
+with "Bug report:", with the player's name and Steam ID, where they typed it (server and cluster node), the
+time and their recent `!ask` conversation. It shows up like any hand-over (Approvals page, push, admin Discord
+channel), and the player is told that their report was filed and its ID. It costs no question. A player can
+have 3 unhandled reports at a time; marking one handled frees a place. With player support off, the player
+gets the same reply as for `!ask`.
 
 ## Skills
 

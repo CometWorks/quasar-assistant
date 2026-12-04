@@ -71,6 +71,7 @@ public static class AssistantServiceCollectionExtensions
         services.AddSingleton<AssistantCommand>();
         services.AddSingleton<IQuasarChatCommand>(p => p.GetRequiredService<AskCommand>());
         services.AddSingleton<IQuasarChatCommand, AskShortCommand>();
+        services.AddSingleton<IQuasarChatCommand, ReportCommand>();
         services.AddSingleton<IQuasarChatCommand>(p => p.GetRequiredService<AssistantCommand>());
         services.AddSingleton<MonitorChecks>();
         services.AddSingleton<MonitorBudget>();

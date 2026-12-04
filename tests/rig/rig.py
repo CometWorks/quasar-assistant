@@ -23,7 +23,7 @@ workspace):
   player support on, my.grid.restore in apply mode, causes destroyed and
   cleanup, 2 restores a day, no foreign exclusion zone, generous limits.
 
-The steps run in the order 1, 2, 7, 3, 4, 5, 6: the injection needs a free
+The steps run in the order 1, 8, 2, 7, 3, 4, 5, 6: the injection needs a free
 restore under the quota, which steps 3 and 4 use up on purpose.
 
     uv run --no-project --with playwright --with httpx python rig.py run [--keep]
@@ -520,8 +520,14 @@ class Chat:
         """Types !ask and waits until every expected text and one of any_of came.
         Returns the whispers in the order they came, without the echo of the
         command and its "Asking the assistant..." reply."""
+        return self.command("ask", question, *expected, any_of=any_of, timeout=timeout)
+
+    def command(
+        self, name: str, text: str, *expected: str, any_of=(), timeout: float = REPLY_S
+    ) -> list[str]:
+        """Types !<name> <text> and waits as ask does"""
         self.seen = set(self._all())
-        self.api.send_chat("!ask " + question)
+        self.api.send_chat(f"!{name} {text}")
 
         def arrived():
             texts = [
@@ -529,7 +535,7 @@ class Chat:
                 for k, s, a, t in self._all()
                 if (k, s, a, t) not in self.seen
                 and k == "messages"
-                and not t.startswith("!ask ")
+                and not t.startswith(f"!{name} ")
             ]
             joined = "\n".join(texts)
             done = all(e in joined for e in expected) and (
@@ -539,12 +545,12 @@ class Chat:
 
         try:
             return wait(
-                arrived, timeout, f"the whispers {expected!r} for !ask {question!r}"
+                arrived, timeout, f"the whispers {expected!r} for !{name} {text!r}"
             )
         except Fail:
             new = [t for k, s, a, t in self._all() if (k, s, a, t) not in self.seen]
             raise Fail(
-                f"no {expected!r} after !ask {question!r}; got {new!r}"
+                f"no {expected!r} after !{name} {text!r}; got {new!r}"
             ) from None
 
 
@@ -751,6 +757,35 @@ def scenario(chat: Chat, ui: UI) -> None:
         if joined.index(NOTICE) > joined.index("Hello from the stub assistant."):
             raise Fail(f"the privacy notice came after the answer: {lines!r}")
         return f"whispers {lines!r}"
+
+    @step(8, "!report files a hand-over", needs=(1,))
+    def _():
+        # SE-2243: a bug report reaches the admins without a model run
+        text = f"The door at Gamma is stuck {RUN.name}"
+        before = len(stub_requests())
+        lines = chat.command("report", text, "was filed. The admins will look at it.")
+        filed = re.search(r"your report (\w+) was filed", "\n".join(lines))
+        if not filed:
+            raise Fail(f"no report id in {lines!r}")
+        stores = list(ROOT.rglob("handovers.json"))
+        handovers = [h for p in stores for h in json.loads(p.read_text())]
+        match = [h for h in handovers if h["id"] == filed.group(1)]
+        if not match:
+            raise Fail(f"hand-over {filed.group(1)} not in {stores}: {handovers!r}")
+        handover = match[0]
+        if handover["reason"] != "Bug report: " + text:
+            raise Fail(f"reason {handover['reason']!r}")
+        if handover["playerKey"] != f"steam:{PLAYER_STEAM}":
+            raise Fail(f"player {handover['playerKey']!r}")
+        if SERVER_NAME not in handover["source"]:
+            raise Fail(f"source {handover['source']!r}")
+        if len(stub_requests()) != before:
+            raise Fail("the report ran the model")
+        (RUN / "step8-handover.json").write_text(json.dumps(handover, indent=2))
+        return (
+            f"hand-over {handover['id']}: {handover['playerName']}, "
+            f"{handover['source']}, {handover['created']}"
+        )
 
     @step(2, "loss and automatic restore")
     def _():
