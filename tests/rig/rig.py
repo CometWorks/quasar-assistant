@@ -549,9 +549,7 @@ class Chat:
             )
         except Fail:
             new = [t for k, s, a, t in self._all() if (k, s, a, t) not in self.seen]
-            raise Fail(
-                f"no {expected!r} after !{name} {text!r}; got {new!r}"
-            ) from None
+            raise Fail(f"no {expected!r} after !{name} {text!r}; got {new!r}") from None
 
 
 # ---------------------------------------------------------------------------
@@ -644,21 +642,31 @@ class UI:
         self.pw = sync_playwright().start()
         self.browser = self.pw.chromium.launch(**options)
         self.page = self.browser.new_page(viewport={"width": 1500, "height": 1000})
+        # Quasar 1.7's administrator setup prompt stays away for a tab that dismissed it
+        self.page.add_init_script(
+            "sessionStorage.setItem('quasar.setupPromptDismissed', '1')"
+        )
         self.page.set_default_timeout(20000)
 
     def goto(self, path: str) -> None:
         self.page.goto(URL + path, timeout=60000)
-        self.page.wait_for_load_state("networkidle")
-        self.page.wait_for_timeout(1000)
+        # The WebAssembly UI (Quasar 1.7) keeps a connection open, so the page may
+        # never reach networkidle; give it a moment instead
+        try:
+            self.page.wait_for_load_state("networkidle", timeout=5000)
+        except Exception:  # noqa: BLE001 -- playwright's TimeoutError
+            pass
+        self.page.wait_for_timeout(2000)
         self.dismiss()
 
     def dismiss(self) -> None:
         """The data handling consent (No), the administrator setup (Cancel) and any
         other first-start dialog"""
         for _ in range(3):
-            if not self.page.locator(".mud-dialog").count():
+            dialogs = self.page.locator(".mud-dialog, dialog[open]")
+            if not dialogs.count():
                 return
-            dialog = self.page.locator(".mud-dialog").last
+            dialog = dialogs.last
             for name in ("NO", "Cancel"):
                 button = dialog.get_by_role("button", name=name, exact=True)
                 if button.count():
@@ -1189,14 +1197,14 @@ def run(keep: bool) -> int:
     if setup_error:
         lines.insert(0, f"FAIL setup: {setup_error}")
     lines.append(
-        f"TOTAL {passed}/7 passed; run folder {RUN}; slot {'kept' if keep else 'released'}"
+        f"TOTAL {passed}/{len(RESULTS)} passed; run folder {RUN}; slot {'kept' if keep else 'released'}"
     )
     (RUN / "summary.txt").write_text("\n".join(lines) + "\n")
     (RUN / "results.json").write_text(
         json.dumps({"setup": setup_error, "steps": RESULTS}, indent=2)
     )
     print("\n".join(lines), flush=True)
-    return 0 if passed == 7 and not setup_error else 1
+    return 0 if passed == len(RESULTS) and not setup_error else 1
 
 
 def main() -> None:
