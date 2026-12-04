@@ -1,7 +1,7 @@
 {
   "id": "quasar.assistant",
   "displayName": "Assistant",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "entryAssembly": "QuasarAssistant.Quasar.dll",
   "entryType": "QuasarAssistant.Quasar.AssistantQuasarPlugin",
   "projectPath": "src/QuasarAssistant.Quasar/QuasarAssistant.Quasar.csproj",

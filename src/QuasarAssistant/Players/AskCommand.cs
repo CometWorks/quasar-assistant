@@ -133,7 +133,7 @@ public sealed class AskCommand(
             "asked: " + source,
         ];
 
-    private static string Source(QuasarChatCommandSource source) =>
+    internal static string Source(QuasarChatCommandSource source) =>
         source.Channel == QuasarChatChannel.Discord ? "on Discord"
         : source.Node is { } node ? $"in game on {source.Server}, node {node}"
         : $"in game on {source.Server}";

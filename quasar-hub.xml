@@ -16,8 +16,8 @@
     the asking admin's own permissions and written to Quasar's audit log. Bring your own models: an
     OpenAI-compatible API (OpenRouter, OpenAI, llama.cpp, vLLM) or the Anthropic API, with failover between them.
     Players can ask it with !ask (or !a) in game and /ask on Discord about the server and their own grids, and it
-    restores lost grids within the limits and rules the admins set. Admins can also ask it on Discord, where it
-    only proposes changes. An optional monitor watches the servers, and on a problem it gathers evidence and
+    restores lost grids within the limits and rules the admins set. Players report bugs to the admins with
+    !report. Admins can also ask it on Discord, where it only proposes changes. An optional monitor watches the servers, and on a problem it gathers evidence and
     proposes a fix within a token budget. Grid restores need the Grid Backups Magnetar plugin on the servers.
   </Description>
   <PluginKind>QuasarUiPlugin</PluginKind>

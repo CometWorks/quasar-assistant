@@ -88,7 +88,7 @@ public sealed class PlayerTests
         var commands = harness
             .Services.GetServices<IQuasarChatCommand>()
             .ToDictionary(command => command.Info.Name);
-        Assert.Equal(["a", "ask", "assistant"], commands.Keys.Order());
+        Assert.Equal(["a", "ask", "assistant", "report"], commands.Keys.Order());
         var ask = commands["ask"].Info;
         var a = commands["a"].Info;
         Assert.Equal(ask with { Name = "a", Description = a.Description }, a);
@@ -122,6 +122,57 @@ public sealed class PlayerTests
         await commands["ask"].HandleAsync(player.Game("And my other one?"), default);
         Assert.StartsWith("You have used up your questions.", player.Replies[^1]);
         Assert.Single(harness.Server.Requests);
+    }
+
+    [Fact]
+    public async Task ReportFilesAHandOverWithoutAModelRun()
+    {
+        var time = new ManualTime();
+        await using var harness = await StartAsync(time);
+        var report = harness
+            .Services.GetServices<IQuasarChatCommand>()
+            .Single(command => command.Info.Name == "report");
+        Assert.Equal(QuasarChatCommandScope.Player, report.Info.Scope);
+        var store = harness.Services.GetRequiredService<HandoverStore>();
+        var player = new PlayerAsk();
+        QuasarChatCommandRequest Report(string text) =>
+            player.Game(text) with
+            {
+                Command = "report",
+                Source = new QuasarChatCommandSource(QuasarChatChannel.Game, "alpha", "node-2"),
+            };
+
+        await report.HandleAsync(Report("The Store at Gamma sells nothing."), default);
+
+        var handover = Assert.Single(store.Open);
+        Assert.Equal("Bug report: The Store at Gamma sells nothing.", handover.Reason);
+        Assert.Equal("Pilot", handover.PlayerName);
+        Assert.Equal("steam:76561198000000001", handover.PlayerKey);
+        Assert.Equal("in game on alpha, node node-2", handover.Source);
+        Assert.Equal(time.GetUtcNow(), handover.Created);
+        Assert.Equal(
+            [$"Thanks, your report {handover.Id} was filed. The admins will look at it."],
+            player.Replies
+        );
+        Assert.Empty(harness.Server.Requests);
+
+        // At most three open reports per player; a handled one frees a place.
+        await report.HandleAsync(Report("Two"), default);
+        await report.HandleAsync(Report("Three"), default);
+        await report.HandleAsync(Report("Four"), default);
+        Assert.Equal(ReportCommand.TooMany, player.Replies[^1]);
+        Assert.Equal(3, store.Open.Count());
+        store.MarkHandled(handover.Id, "admin", time.GetUtcNow());
+        await report.HandleAsync(Report("Four again"), default);
+        Assert.Equal(3, store.Open.Count());
+        Assert.Contains(store.Open, item => item.Reason == "Bug report: Four again");
+        Assert.Empty(harness.Server.Requests);
+
+        // Off: the same fixed reply as !ask, nothing filed.
+        harness.Configure(s => s with { Player = s.Player with { Enabled = false } });
+        await report.HandleAsync(Report("Off"), default);
+        Assert.Equal(AskCommand.NotEnabled, player.Replies[^1]);
+        Assert.Equal(3, store.Open.Count());
     }
 
     [Fact]
