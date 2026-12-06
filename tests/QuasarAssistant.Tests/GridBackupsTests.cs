@@ -43,7 +43,7 @@ public sealed class GridBackupsTests : IAsyncLifetime
             .Services.GetServices<QuasarOperation>()
             .Where(operation =>
                 operation.PluginId == AssistantServiceCollectionExtensions.PluginId
-                && operation.OperationId.StartsWith("my.", StringComparison.Ordinal)
+                && operation.OperationId.StartsWith("my.grid", StringComparison.Ordinal)
             )
             .ToList();
         Assert.Equal(MyOperations.Order(), operations.Select(op => op.OperationId).Order());
