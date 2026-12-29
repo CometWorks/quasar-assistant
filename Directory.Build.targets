@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Quasar.Plugin.Abstractions for projects that set UsesQuasarAbstractions. The QuasarHub installer passes
+    Quasar.Plugin.Abstractions for projects that set UsesQuasarAbstractions. The Quasar Hub installer passes
     QuasarPluginAbstractionsAssembly, the exact DLL of the running Quasar worker. Local builds use a Quasar
     checkout next to this repository (or QuasarPluginAbstractionsProject, as a property or environment
     variable), else the package.

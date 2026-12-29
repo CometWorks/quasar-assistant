@@ -258,7 +258,7 @@ partition recovery and lose unsaved progress. Guided setup explains the risks an
 asks for confirmation before skipping missing defaults. Existing profile plugins
 stay selected. Keep both plugins enabled for production clusters.
 
-New clusters get the MagnetarHub server plugins Bugfixes and Performance with their default settings, unless the operator unticks **Enable the Bugfixes and Performance server plugins** in guided setup (see [Guided cluster setup](ClusterSetup.md#create-the-cluster)). Quasar records in the profile that it offered them (`offeredDefaultPlugins` in `profile.json`), whether they were taken or not, and never adds them to that profile again: removing either one from the cluster's profile sticks.
+New clusters get the Magnetar Hub server plugins Bugfixes and Performance with their default settings, unless the operator unticks **Enable the Bugfixes and Performance server plugins** in guided setup (see [Guided cluster setup](ClusterSetup.md#create-the-cluster)). Quasar records in the profile that it offered them (`offeredDefaultPlugins` in `profile.json`), whether they were taken or not, and never adds them to that profile again: removing either one from the cluster's profile sticks.
 
 Quasar does not add them to existing clusters by itself. When the profile selected under **Cluster settings** lacks one of them and was never offered them, a notice offers **Add to profile**, which saves the profile with the missing plugins (then stage the profile changes and apply the update as usual), and **Don't offer again**. Other servers and clusters that use the same profile get the added plugins at their next restart or profile update.
 
@@ -267,12 +267,12 @@ Quasar does not add them to existing clusters by itself. When the profile select
 Every node (regular nodes, the World Authority, spares and replacements) runs the same common plugin files with the same settings. Quasar builds them once, freezes them with their source commits and copies the frozen set to every host machine. Nodes do not download from the plugin hub or compile on their own.
 
 - The cluster package ships the role plugins `cluster-node` (regular nodes) and `cluster-wa` (World Authority). Quasar does not let you choose them.
-- Magnetar's exporter always adds `direct-transport`, pinned to its MagnetarHub entry. A `direct-transport` dev folder is left out of cluster preparation.
+- Magnetar's exporter always adds `direct-transport`, pinned to its Magnetar Hub entry. A `direct-transport` dev folder is left out of cluster preparation.
 - Quasar adds the Quasar Agent (`quasar-agent`) pinned to Quasar's own source commit. This needs a published Quasar build; a build without commit information fails with "The Quasar build has no source commit provenance."
-- A server-side companion of a Quasar UI plugin is included only when that UI plugin was installed from QuasarHub. Other local plugins without source metadata are left out, and setup reports "left out, no provenance metadata: <names>".
+- A server-side companion of a Quasar UI plugin is included only when that UI plugin was installed from Quasar Hub. Other local plugins without source metadata are left out, and setup reports "left out, no provenance metadata: <names>".
 - Dev folder plugins are compiled from the checkout during preparation, always as a Release build, whatever their **Debug build** setting. A dev folder is identified by its manifest `Id`, or its folder name when the manifest has none.
 - A dev folder with the id of a hub plugin is a dev override and replaces the hub build, also for the core plugins Magnetar loads by itself (`linux-compat`, `dotnet-compat`). Setup and staging progress show "dev overrides, not the hub pins: <id> <commit> from <folder>", and Quasar logs the same as a warning. See [Dev overrides](Plugins.md#dev-overrides-of-hub-plugins).
-- Plugins from a registered [plugin hub](Plugins.md#plugin-hubs) are frozen like MagnetarHub plugins, at their manifest's `Commit`. Setup and staging stop with "No plugin hub or dev folder lists the selected plugins ..." when the profile selects an id no hub lists, and with "More than one plugin hub lists ..." when two hubs list it.
+- Plugins from a registered [plugin hub](Plugins.md#plugin-hubs) are frozen like Magnetar Hub plugins, at their manifest's `Commit`. Setup and staging stop with "No plugin hub or dev folder lists the selected plugins ..." when the profile selects an id no hub lists, and with "More than one plugin hub lists ..." when two hubs list it.
 
 ### Plugin settings
 
