@@ -298,7 +298,7 @@ Everything lives in `plugin-data/quasar.assistant/` in the Quasar data folder:
 
 ## Building
 
-The adapter and worker project build against `Quasar.Plugin.Abstractions`. The QuasarHub installer passes
+The adapter and worker project build against `Quasar.Plugin.Abstractions`. The Quasar Hub installer passes
 `QuasarPluginAbstractionsAssembly`, the DLL of the running Quasar. A local build uses a Quasar checkout next
 to this repository (`../Quasar`), or the project named by `QuasarPluginAbstractionsProject`:
 
@@ -371,4 +371,4 @@ UI conventions are in [Native Quasar UI](docs/NativeUi.md).
 
 1. Build and test against the Quasar version the plugin targets.
 2. Update the existing `quasar-hub/Plugins/Assistant.xml` from `quasar-hub.xml` and set `Commit` to the exact merged source revision.
-3. Open a QuasarHub pull request.
+3. Open a Quasar Hub pull request.
